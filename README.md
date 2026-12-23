@@ -37,17 +37,13 @@ see-through window, and the opacity slider is what controls it.
 
 ### Windows will warn you the first time
 
-The builds are **not code-signed**, so Microsoft Defender SmartScreen shows
-"Windows protected your PC" and hides the run button behind **More info →
-Run anyway**. Some browsers also flag the download.
+The builds are digitally signed (publisher: **Bogdan Tucu**, since 0.5.9), but the certificate is new, so Microsoft
+Defender SmartScreen can still show "Windows protected your PC" and hide the run button behind **More info → Run
+anyway**. Some browsers also flag the download.
 
-This is not a detection of anything in the app — SmartScreen reacts to any
-executable that lacks a signature and download history. If that is not good
-enough for you, and it is a reasonable thing to insist on, build it yourself:
-`npm install && npm run package` produces exactly the same executables from the
-source in this repository.
-
-See [Code signing](#code-signing) for what it would take to remove the warning.
+This is not a detection of anything in the app: SmartScreen goes by reputation, and a new certificate earns it through
+downloads over time. If that is not good enough for you, build it yourself: `npm install && npm run package` produces
+the same executables, unsigned, from the source in this repository.
 
 ## Running from source
 
@@ -307,42 +303,10 @@ to every installed copy.
 
 ## Code signing
 
-Signing is what removes the SmartScreen warning, and it is worth being precise
-about what it buys, because the situation changed recently.
-
-**Signing alone does not silence SmartScreen.** Reputation accrues to the
-certificate and to each file hash, and it is earned through clean downloads over
-time. Extended Validation (EV) certificates used to grant reputation
-immediately; Microsoft removed that behaviour in 2024, and its own documentation
-now states plainly that EV no longer bypasses the warning. So paying the EV
-premium purely to skip SmartScreen no longer makes sense — an OV certificate
-builds reputation on the same terms.
-
-What signing does give you straight away: your name shown as the publisher
-instead of "Unknown publisher", no warning at all once reputation is
-established, and one identity carried across releases so each new version starts
-from the trust the previous ones earned.
-
-Since June 2023 the private key may no longer live in a `.pfx` on disk — it has
-to sit on a hardware token or in a cloud HSM. That rules out the old "commit an
-encrypted certificate to CI" approach and shapes the options:
-
-| Option | Rough cost | Notes |
-| --- | --- | --- |
-| [Azure Trusted Signing](https://azure.microsoft.com/en-us/pricing/details/trusted-signing/) | $9.99/month | Cheapest credible route, and open to individual developers. Identity check is photo ID plus a liveness selfie. Microsoft manages the key, so there is no token to carry. |
-| [Certum Open Source](https://shop.certum.eu/code-signing.html) | ~€69 first year, ~€29 renewal | Aimed at open-source authors. Ships as a smartcard and reader, or through their SimplySign cloud service if you would rather not have hardware. |
-| DigiCert / Sectigo / SSL.com / GlobalSign OV | ~$200–400/year | The traditional CAs. No advantage over the above for SmartScreen purposes. |
-| Self-signed | free | Useless here. It only helps on machines that already trust your certificate, so it does nothing for anyone downloading a release. |
-| [winget](https://github.com/microsoft/winget-pkgs) or the Microsoft Store | free | Sidesteps the question: Store packages are signed by Microsoft, and installing through winget avoids the browser download path entirely. |
-
-Note that from 27 February 2026 a code signing certificate is valid for at most
-459 days, so renewals come round sooner than they used to.
-
-Once you have a certificate, electron-builder does the rest. For Trusted Signing
-it is an `azureSignOptions` block in the `win` section of `package.json`; for a
-token or cloud CSP it is `signtoolOptions` pointing at the certificate. Whichever
-you pick, sign **and timestamp** every release with the same certificate —
-switching certificates resets the reputation you have accumulated.
+Windows builds are signed with a Certum certificate through `scripts/sign.cjs`, which electron-builder calls for every
+executable. The key sits in Certum's cloud and the signing script outside this repository, so a build anywhere else
+comes out unsigned. A signature names the publisher at once; SmartScreen's warning goes away only as the certificate
+earns its reputation.
 
 ## Layout
 

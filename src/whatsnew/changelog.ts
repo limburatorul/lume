@@ -12,6 +12,13 @@ export interface ChangelogEntry {
 // a new x.y.0 also gets a title for its What's new banner.
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.5.9',
+    date: '2026-12-23',
+    changes: [
+      '**Lume is digitally signed now.** Windows names its publisher, Bogdan Tucu, instead of "Unknown publisher". Windows can still show "Windows protected your PC" for a while, until the new certificate has earned its trust: choose More info, then Run anyway.',
+    ],
+  },
+  {
     version: '0.5.6',
     date: '2026-11-09',
     changes: [

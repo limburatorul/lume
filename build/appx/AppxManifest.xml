@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Microsoft Store package. scripts/msix.mjs fills ${...} and packs it with release/win-unpacked.
+     AppData stays virtualized: Partner Center denied unvirtualizedResources (25.11.2026), so the Store copy keeps
+     its settings, usage history and themes in the package's own AppData and shares nothing with the sister apps
+     (they never see its card in %APPDATA%\ProtagonistLabs\apps). Uninstalling removes that data. Lume writes
+     nothing to the registry. -->
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:uap3="http://schemas.microsoft.com/appx/manifest/uap/windows10/3"
+  xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  IgnorableNamespaces="uap uap3 desktop rescap">
+  <Identity Name="${IDENTITY}" Publisher="${PUBLISHER}" Version="${VERSION}" ProcessorArchitecture="x64" />
+  <Properties>
+    <DisplayName>${DISPLAY_NAME}</DisplayName>
+    <PublisherDisplayName>${PUBLISHER_DISPLAY}</PublisherDisplayName>
+    <Description>A keyboard launcher for Windows: press Alt+Space, type a few letters, press Enter.</Description>
+    <Logo>assets\StoreLogo.png</Logo>
+  </Properties>
+  <Resources>
+    <Resource Language="en-us" />
+  </Resources>
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+  <Capabilities>
+    <Capability Name="internetClient" />
+    <rescap:Capability Name="runFullTrust" />
+  </Capabilities>
+  <Applications>
+    <Application Id="Lume" Executable="Lume.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements DisplayName="${DISPLAY_NAME}" Description="${DISPLAY_NAME}" BackgroundColor="transparent"
+        Square150x150Logo="assets\Square150x150Logo.png" Square44x44Logo="assets\Square44x44Logo.png">
+        <uap:DefaultTile Wide310x150Logo="assets\Wide310x150Logo.png" />
+      </uap:VisualElements>
+      <Extensions>
+        <!-- The other studio apps start Lume through this. -->
+        <uap3:Extension Category="windows.appExecutionAlias" Executable="Lume.exe" EntryPoint="Windows.FullTrustApplication">
+          <uap3:AppExecutionAlias>
+            <desktop:ExecutionAlias Alias="ProtagonistLume.exe" />
+          </uap3:AppExecutionAlias>
+        </uap3:Extension>
+        <!-- Start with Windows. Off until the user turns it on in Settings > Apps > Startup (applyStartupSetting). -->
+        <desktop:Extension Category="windows.startupTask" Executable="Lume.exe" EntryPoint="Windows.FullTrustApplication">
+          <desktop:StartupTask TaskId="LumeStartup" Enabled="false" DisplayName="${DISPLAY_NAME}" />
+        </desktop:Extension>
+      </Extensions>
+    </Application>
+  </Applications>
+</Package>

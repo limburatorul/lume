@@ -12,6 +12,10 @@ const { autoUpdater } = electronUpdater
 const FIRST_CHECK_DELAY = 25_000
 const RECHECK_INTERVAL = 60 * 60 * 1000
 
+/** The Microsoft Store build is updated by the Store; it must not fetch or offer builds of its own. */
+const STORE = !!process.windowsStore
+const STORE_STATUS: UpdateStatus = { state: 'unsupported', reason: 'The Microsoft Store keeps this copy of Lume up to date.' }
+
 /** "https://github.com/owner/repo.git" -> "owner/repo" */
 const REPO = (pkg.repository?.url ?? '').replace(/^.*github\.com\//, '').replace(/\.git$/, '')
 const RELEASES_PAGE = REPO ? `https://github.com/${REPO}/releases/latest` : ''
@@ -62,6 +66,7 @@ class Updater extends EventEmitter {
   }
 
   init() {
+    if (STORE) return this.set(STORE_STATUS)
     if (this.canInstall()) {
       autoUpdater.autoDownload = true
       // The installer is per-machine and asks for administrator rights: never at a quit or a logoff
@@ -130,6 +135,7 @@ class Updater extends EventEmitter {
 
   /** Runs a check now, regardless of the automatic schedule. */
   async check(): Promise<UpdateStatus> {
+    if (STORE) return this.status
     if (!this.canInstall()) {
       this.set({ state: 'checking' })
       this.set(await this.checkManually())
@@ -185,6 +191,7 @@ class Updater extends EventEmitter {
 
   /** Called when the setting is toggled, so turning it on starts checking. */
   applySettings() {
+    if (STORE) return
     if (settings.get().checkForUpdates) this.schedule()
   }
 

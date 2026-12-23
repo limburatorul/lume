@@ -24,7 +24,33 @@ function psQuote(value: string) {
 }
 
 /**
- * Spawns a helper and forgets about it.
+ * The Store copy runs inside its package's container, and so would everything it starts: a game or a browser
+ * launched from Lume would write its AppData into Lume's private copy and lose it when Lume is uninstalled.
+ * breakaway.exe (build/appx/breakaway.cs, beside Lume.exe in the package) starts them outside, as the website build does.
+ */
+const breakaway = process.windowsStore ? path.join(path.dirname(process.execPath), 'breakaway.exe') : ''
+
+/**
+ * Where a path under the Store copy's AppData really is. Its writes there are virtualized into the package's
+ * LocalCache, so a program outside the container (Explorer, an editor) only finds them at that path.
+ */
+function realPath(p: string): string {
+  const roaming = app.getPath('appData')
+  if (!breakaway || !p.toLowerCase().startsWith(roaming.toLowerCase() + path.sep)) return p
+  const [name, , , , publisher] = path.basename(path.dirname(process.execPath)).split('_') // Name_Version_Arch__PublisherId
+  return path.join(process.env.LOCALAPPDATA ?? '', 'Packages', name + '_' + publisher, 'LocalCache', 'Roaming', p.slice(roaming.length + 1))
+}
+
+/** Opens a file, folder or link with its default handler; in the Store copy, outside the container. */
+export async function open(target: string, url = false): Promise<void> {
+  if (breakaway) return run('explorer.exe', [url ? target : realPath(target)], { hidden: false })
+  if (url) return shell.openExternal(target)
+  const err = await shell.openPath(target)
+  if (err) console.error('[exec] openPath failed:', err)
+}
+
+/**
+ * Spawns a helper and forgets about it (through breakaway.exe in the Store copy).
  *
  * `elevates` is the one case that must not be detached: ShellExecute's "runas"
  * does nothing at all - no prompt, no error, exit code 0 - when the process
@@ -33,7 +59,7 @@ function psQuote(value: string) {
  * than as its child, so nothing stays tied to Lume.
  */
 function run(command: string, args: string[], opts: { hidden?: boolean; elevates?: boolean } = {}) {
-  const child = spawn(command, args, {
+  const child = spawn(breakaway || command, breakaway ? [command, ...args] : args, {
     detached: !opts.elevates,
     stdio: 'ignore',
     windowsHide: opts.hidden ?? true,
@@ -107,8 +133,7 @@ export async function execute(action: Action, ctx: ExecuteContext): Promise<void
         // directory are honoured, exactly as a double-click in Explorer would.
         run('cmd.exe', ['/c', 'start', '', action.path], { hidden: true })
       } else {
-        const err = await shell.openPath(action.path)
-        if (err) console.error('[exec] openPath failed:', err)
+        await open(action.path)
       }
       ctx.hideWindow()
       return
@@ -128,7 +153,7 @@ export async function execute(action: Action, ctx: ExecuteContext): Promise<void
     }
 
     case 'openUrl': {
-      await shell.openExternal(action.url)
+      await open(action.url, true)
       ctx.hideWindow()
       return
     }
@@ -188,11 +213,11 @@ export async function execute(action: Action, ctx: ExecuteContext): Promise<void
           return
         case 'openConfig':
           ctx.hideWindow()
-          await shell.openPath(settings.filePath)
+          await open(settings.filePath)
           return
         case 'openThemes':
           ctx.hideWindow()
-          await shell.openPath(themes.dir)
+          await open(themes.dir)
           return
         case 'openSettings':
           ctx.hideWindow()

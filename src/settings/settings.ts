@@ -14,6 +14,7 @@ let themes: ThemeInfo[] = []
 let stats: IndexStats = { total: 0, byKind: {}, builtAt: 0 }
 let updateStatus: UpdateStatus = { state: 'idle' }
 let appVersion = ''
+let isStore = false
 let current = 'appearance'
 
 /* ------------------------------------------------------------ value access */
@@ -383,7 +384,9 @@ const SECTIONS: Section[] = [
             kind: 'toggle',
             path: 'launchOnStartup',
             label: 'Start Lume when I sign in',
-            help: 'Registers Lume with Windows startup. Takes effect immediately.',
+            help: isStore
+              ? 'Windows decides this for Microsoft Store apps: turning it on opens Settings > Apps > Startup, where Lume is listed.'
+              : 'Registers Lume with Windows startup. Takes effect immediately.',
           },
           {
             kind: 'toggle',
@@ -1222,6 +1225,7 @@ api.onConfigChanged((c) => {
 })
 
 void (async () => {
+  isStore = await api.isStore()
   ;[config, themes, stats, updateStatus, appVersion] = await Promise.all([
     api.getConfig(),
     api.listThemes(),

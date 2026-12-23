@@ -22,6 +22,7 @@ const api = {
   openSisterPage: (url: string): Promise<void> => ipcRenderer.invoke('settings:openSisterPage', url),
   previewLauncher: (): Promise<void> => ipcRenderer.invoke('settings:preview'),
   appVersion: (): Promise<string> => ipcRenderer.invoke('settings:version'),
+  isStore: (): Promise<boolean> => ipcRenderer.invoke('settings:isStore'),
   whatsNew: (): Promise<void> => ipcRenderer.invoke('settings:whatsNew'),
   buyPizza: (): Promise<void> => ipcRenderer.invoke('settings:buyPizza'),
 

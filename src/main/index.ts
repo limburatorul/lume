@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url'
 import type { Bootstrap, Config, ResultItem } from '../shared/types.js'
 import { moveDataFolder } from './datafolder.js'
 import { seeWhoHolds, toHotkeyScanCombo, worksWith, writeCard } from './ecosystem.js'
-import { execute } from './executor.js'
+import { execute, open } from './executor.js'
 import { clearIconCache, getIcon, initIcons } from './icons.js'
 import { appIndex } from './indexer/apps.js'
 import { sisterCounts } from './providers/sisters.js'
@@ -44,7 +44,8 @@ app.commandLine.appendSwitch('wm-window-animations-disabled')
 // Before anything reads userData, the single-instance lock included. A run from
 // source uses the new folder but never moves the real one.
 const dataDir = path.join(app.getPath('appData'), 'ProtagonistLabs', 'Lume')
-app.setPath('userData', app.isPackaged ? moveDataFolder(path.join(app.getPath('appData'), 'Lume'), dataDir) : dataDir)
+// The Store copy's AppData is virtualized: it starts fresh and never moves the installer build's folder.
+app.setPath('userData', app.isPackaged && !process.windowsStore ? moveDataFolder(path.join(app.getPath('appData'), 'Lume'), dataDir) : dataDir)
 
 let tray: Tray | null = null
 let registeredHotkey = ''
@@ -115,7 +116,7 @@ function publishCard(hotkey: string, registered: boolean) {
 /** Opens HotkeyScan on the taken combination, or its page when it is not installed. */
 function showWhoHolds(accelerator: string) {
   const target = seeWhoHolds(accelerator)
-  if ('url' in target) void shell.openExternal(target.url)
+  if ('url' in target) void open(target.url, true)
   else void execute({ kind: 'launch', target: target.exe, args: target.args }, ctx)
 }
 
@@ -152,15 +153,15 @@ function setTrayMenu() {
       { type: 'separator' },
       { label: 'Settings…', click: () => openSettings() },
       { label: 'What’s new', click: () => openWhatsNew() },
-      { label: 'Open themes folder', click: () => void shell.openPath(themes.dir) },
+      { label: 'Open themes folder', click: () => void open(themes.dir) },
       { label: 'Developer tools', click: () => launcherWindow.toggleDevTools() },
       pending
         ? { label: 'Restart and install ' + pending, click: () => updater.install() }
         : { label: 'Check for updates…', click: () => void checkUpdatesFromTray() },
       { type: 'separator' },
-      { label: 'Lume website', click: () => void shell.openExternal('https://protagonistlabs.app/lume/?utm_source=lume&utm_medium=app&utm_campaign=tray') },
-      { label: 'Send feedback (feedback@protagonistlabs.app)', click: () => void shell.openExternal('mailto:feedback@protagonistlabs.app?subject=Lume%20feedback') },
-      { label: 'More apps from Protagonist Labs', click: () => void shell.openExternal('https://protagonistlabs.app/?utm_source=lume&utm_medium=app&utm_campaign=more-apps') },
+      { label: 'Lume website', click: () => void open('https://protagonistlabs.app/lume/?utm_source=lume&utm_medium=app&utm_campaign=tray', true) },
+      { label: 'Send feedback (feedback@protagonistlabs.app)', click: () => void open('mailto:feedback@protagonistlabs.app?subject=Lume%20feedback', true) },
+      { label: 'More apps from Protagonist Labs', click: () => void open('https://protagonistlabs.app/?utm_source=lume&utm_medium=app&utm_campaign=more-apps', true) },
       { type: 'separator' },
       { label: 'Quit Lume', click: () => app.quit() },
     ]),
@@ -236,6 +237,12 @@ function bootstrap(): Bootstrap {
 
 function applyStartupSetting() {
   const cfg = settings.get()
+  // A Store package starts at sign-in through its StartupTask, which only Windows can switch on:
+  // Settings > Apps > Startup lists Lume, and the toggle opens that page instead.
+  if (process.windowsStore) {
+    if (cfg.launchOnStartup) void shell.openExternal('ms-settings:startupapps')
+    return
+  }
   app.setLoginItemSettings({
     openAtLogin: cfg.launchOnStartup,
     args: cfg.hideOnStartup ? ['--hidden'] : [],
@@ -286,8 +293,8 @@ function registerIpc() {
   })
 
   ipcMain.handle('settings:themes', () => themes.list())
-  ipcMain.handle('settings:openThemes', () => shell.openPath(themes.dir))
-  ipcMain.handle('settings:openConfigFile', () => shell.openPath(settings.filePath))
+  ipcMain.handle('settings:openThemes', () => open(themes.dir))
+  ipcMain.handle('settings:openConfigFile', () => open(settings.filePath))
 
   ipcMain.handle('settings:pickFolder', async () => {
     const parent = settingsWindow()
@@ -316,14 +323,15 @@ function registerIpc() {
   ipcMain.handle('settings:worksWith', () => worksWith())
   // Only sister pages: the settings renderer must not be able to open arbitrary URLs.
   ipcMain.handle('settings:openSisterPage', (_e, url: string) => {
-    if (typeof url === 'string' && url.startsWith('https://protagonistlabs.app/')) void shell.openExternal(url)
+    if (typeof url === 'string' && url.startsWith('https://protagonistlabs.app/')) void open(url, true)
   })
 
-  ipcMain.handle('settings:buyPizza', () => shell.openExternal('https://buymeacoffee.com/protagonistlabs'))
+  ipcMain.handle('settings:buyPizza', () => open('https://buymeacoffee.com/protagonistlabs', true))
 
   ipcMain.handle('settings:preview', () => launcherWindow.show())
   ipcMain.handle('settings:whatsNew', () => openWhatsNew())
   ipcMain.handle('settings:version', () => app.getVersion())
+  ipcMain.handle('settings:isStore', () => !!process.windowsStore)
 
   ipcMain.handle('settings:updateStatus', () => updater.current)
   ipcMain.handle('settings:checkForUpdates', () => updater.check())

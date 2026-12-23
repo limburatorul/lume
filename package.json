@@ -1,7 +1,7 @@
 {
   "name": "lume-launcher",
   "productName": "Lume",
-  "version": "0.5.6",
+  "version": "0.5.9",
   "description": "Fast, CSS-themeable keyboard launcher for Windows",
   "main": "dist/main/index.js",
   "type": "module",
@@ -15,7 +15,8 @@
     "package": "npm run build && electron-builder --win",
     "test": "node scripts/smoke.mjs",
     "shot": "node scripts/shots.mjs",
-    "package:dir": "npm run build && electron-builder --win --dir"
+    "package:dir": "npm run build && electron-builder --win --dir",
+    "msix": "npm run package:dir && node scripts/msix.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",
@@ -41,6 +42,10 @@
       "**/shellicons.ps1"
     ],
     "win": {
+      "signtoolOptions": {
+        "sign": "./scripts/sign.cjs",
+        "signingHashAlgorithms": ["sha256"]
+      },
       "target": [
         {
           "target": "nsis",
