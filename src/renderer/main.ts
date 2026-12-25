@@ -1,5 +1,6 @@
 import type { Bootstrap, ResultItem, ThemeInfo } from '../shared/types.js'
 import type { LumeApi } from '../preload/index.js'
+import { glass } from './glass.js'
 import { glyphSvg } from './glyphs.js'
 
 declare global {
@@ -210,6 +211,7 @@ function subFor(item: ResultItem, isSelected: boolean): string {
 
 function setSelected(index: number, scroll = true) {
   if (!items.length) return
+  const before = selected
   selected = Math.max(0, Math.min(index, items.length - 1))
   const rows = el.list.children
   for (let i = 0; i < rows.length; i++) {
@@ -217,7 +219,10 @@ function setSelected(index: number, scroll = true) {
     const sub = rows[i].querySelector('.row-sub')
     if (sub) sub.textContent = subFor(items[i], i === selected)
   }
-  if (scroll) rows[selected]?.scrollIntoView({ block: 'nearest' })
+  if (scroll) {
+    rows[selected]?.scrollIntoView({ block: 'nearest' })
+    if (before !== selected) glass.runTo(rows[before], rows[selected])
+  }
   if (contextOpen) closeContext()
 }
 
@@ -293,6 +298,8 @@ function openContext() {
   renderContext()
   // A long list gives up room to the menu: keep the row the menu is for in sight.
   requestAnimationFrame(() => el.list.children[selected]?.scrollIntoView({ block: 'nearest' }))
+  const menu = el.context.getBoundingClientRect()
+  glass.splash(menu.left + menu.width / 2, menu.top)
 }
 
 function closeContext() {
@@ -479,7 +486,9 @@ api.onConfigChanged((b) => {
   void runQuery()
 })
 
-api.onShown(() => {
+api.onShown((area) => {
+  if (document.documentElement.dataset.material === 'liquid') void glass.show(area)
+
   // The OS no longer animates the window in, so the panel's own rise has to
   // run on every show rather than only on the first paint after load.
   el.motion.style.animation = 'none'
@@ -496,6 +505,7 @@ api.onShown(() => {
 })
 
 api.onHidden(() => {
+  glass.hide()
   // With 'empty' the box is cleared on the way in; clearing here too would
   // throw away a query the user may want back under the other modes.
   closeContext()

@@ -4,13 +4,14 @@
  * variables it cares about. Themes are loaded after this file, so any rule
  * they write wins.
  *
- * The window is one of three materials, set on <html data-material>:
+ * The window is one of four materials, set on <html data-material>:
  *   native   — DWM acrylic / mica / tabbed. The page is a tint and a grain,
  *              never a second blur. Windows owns the corner, the shadow and
  *              the outer stroke.
  *   fallback — a material was asked for and this OS will not draw one. The
  *              panel is solid, so a gray DWM stand-in cannot show through.
  *   clear    — no material. The theme's own alpha, radius and shadow.
+ *   liquid   — a clear window with the glass drawn by the page (glass.ts).
  */
 
 :root {
@@ -133,6 +134,11 @@ html[data-material="clear"][data-shadow="on"] body {
   padding: 16px 22px 36px;
 }
 
+/* The same for the liquid glass, always: it swells into this room too. 64 by 68 in window.ts. */
+html[data-material="liquid"] body {
+  padding: 28px 32px 40px;
+}
+
 @keyframes lume-rise {
   from {
     transform: translateY(-4px);
@@ -191,8 +197,59 @@ html[data-material="native"] .lume {
   background-size: 96px 96px;
 }
 
-html[data-material="clear"][data-shadow="off"] .lume {
+html:is([data-material="clear"], [data-material="liquid"])[data-shadow="off"] .lume {
   box-shadow: inset 0 1px 0 var(--edge-top);
+}
+
+/*
+ * The glass is drawn over the whole window, so it can swell past the panel and
+ * cast its own shadow. The panel's fill is what shows until the first picture
+ * of the screen arrives. --glass-tint is that fill as a colour glass.ts can
+ * read; it paints nothing, and a --bg that is not a flat colour leaves it clear.
+ */
+@property --glass-tint {
+  syntax: "<color>";
+  inherits: false;
+  initial-value: transparent;
+}
+
+.glass {
+  display: none;
+}
+
+html[data-material="liquid"] .glass {
+  display: block;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: -1;
+  opacity: 0;
+  --glass-tint: var(--bg);
+}
+
+html[data-material="liquid"] .lume {
+  border-width: 0;
+}
+
+html.glass-live .glass {
+  opacity: 1;
+}
+
+html.glass-live .lume {
+  background: transparent;
+  box-shadow: none;
+}
+
+html.glass-live .glass,
+html.glass-live .lume {
+  transition: opacity var(--anim-duration) var(--anim-ease), background-color var(--anim-duration) var(--anim-ease),
+    box-shadow var(--anim-duration) var(--anim-ease);
+}
+
+html[data-animate="false"] .glass,
+html[data-animate="false"] .lume {
+  transition: none;
 }
 
 html[data-animate="false"] .lume-motion {

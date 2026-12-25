@@ -10,6 +10,7 @@ import { openInFileLabs, seeWhoHolds, toHotkeyScanCombo, worksWith, writeCard } 
 import { CHANGELOG } from '../src/whatsnew/changelog.js'
 import { resolveMaterial } from '../src/main/material.js'
 import { moveDataFolder } from '../src/main/datafolder.js'
+import * as motion from '../src/renderer/motion.js'
 import { spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
 
@@ -278,6 +279,9 @@ console.log('\n--- window material ---')
     ['win11 21H2 acrylic', { platform: 'win32', build: 22000, transparency: true, backdrop: 'tabbed' }, 'fallback'],
     ['linux acrylic', { platform: 'linux', build: 22631, transparency: true, backdrop: 'acrylic' }, 'fallback'],
     ['win11 none', { platform: 'win32', build: 22631, transparency: true, backdrop: 'none' }, 'clear'],
+    ['win10 liquid', { platform: 'win32', build: 19045, transparency: true, backdrop: 'liquid' }, 'liquid'],
+    ['win10 1909 liquid', { platform: 'win32', build: 18363, transparency: true, backdrop: 'liquid' }, 'fallback'],
+    ['win11 liquid, effects off', { platform: 'win32', build: 22631, transparency: false, backdrop: 'liquid' }, 'fallback'],
     ['win10 none', { platform: 'win32', build: 19045, transparency: false, backdrop: 'none' }, 'clear'],
   ]
   for (const [label, input, expected] of cases) {
@@ -285,6 +289,34 @@ console.log('\n--- window material ---')
     const ok = got === expected
     if (!ok) failures++
     console.log((ok ? 'ok  ' : 'FAIL') + '  ' + label.padEnd(36) + got + (ok ? '' : '  (expected ' + expected + ')'))
+  }
+}
+
+/* ------------------------------------------------- the glass's motion */
+
+console.log('\n--- glass motion ---')
+{
+  const toward = (how: 'step' | 'wobble') => {
+    const spring = new motion.Spring(0, 30)
+    spring.target = 1
+    let most = 0
+    for (let i = 0; i < 180; i++) {
+      spring[how](1 / 60)
+      most = Math.max(most, spring.value)
+    }
+    return { spring, most }
+  }
+  const [steady, loose] = [toward('step'), toward('wobble')]
+  const rests = (how: (t: number) => number, last: number) => [0, last, last + 1].every((t) => Math.abs(how(t)) < 1e-3)
+  const checks: Array<[string, boolean]> = [
+    ['spring settles without passing its target', steady.spring.settled && steady.most <= 1],
+    ['wobble passes its target, then settles', loose.spring.settled && loose.most > 1.05],
+    ['splash and run start and end at rest', rests(motion.splash, motion.SPLASH) && rests((t) => motion.run(t)[1], motion.RUN)],
+    ['the ring is gone when its time is over', motion.ripple(motion.RIPPLE)[1] === 0],
+  ]
+  for (const [label, ok] of checks) {
+    if (!ok) failures++
+    console.log((ok ? 'ok  ' : 'FAIL') + '  ' + label)
   }
 }
 

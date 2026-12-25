@@ -162,9 +162,10 @@ const SECTIONS: Section[] = [
             path: 'backdrop',
             label: 'Background material',
             help:
-              'Acrylic is the frosted glass: it blurs whatever sits behind the window, including other apps. Mica only samples the desktop wallpaper, so over a covered screen it reads as a flat colour — pick acrylic if you want the blur. On Windows 10, or with transparency effects turned off, Lume paints a solid panel instead of a gray wash. “None” is a plain window: opacity decides how see-through it is, and what shows through stays sharp. Changing this rebuilds the launcher window.',
+              'Acrylic is the frosted glass: it blurs whatever sits behind the window, including other apps. Mica only samples the desktop wallpaper, so over a covered screen it reads as a flat colour — pick acrylic if you want the blur. Liquid glass is the glass from Dock Labs: its rim bends and splits what is behind it, live. While it is chosen, Lume is missing from screenshots, recordings and shared screens, because the glass is drawn from a picture of the screen that must not have Lume in it. On Windows 10, or with transparency effects turned off, Lume paints a solid panel instead of a gray wash. “None” is a plain window: opacity decides how see-through it is, and what shows through stays sharp. Changing this rebuilds the launcher window.',
             options: () => [
               { value: 'acrylic', label: 'Acrylic (frosted glass)' },
+              { value: 'liquid', label: 'Liquid glass' },
               { value: 'mica', label: 'Mica' },
               { value: 'tabbed', label: 'Mica alt' },
               { value: 'none', label: 'None' },
@@ -190,7 +191,7 @@ const SECTIONS: Section[] = [
             kind: 'number',
             path: 'ui.cornerRadius',
             label: 'Corner radius',
-            help: 'Only with Background material set to None. With acrylic or mica, Windows rounds the window itself.',
+            help: 'Only with Background material set to Liquid glass or None. With acrylic or mica, Windows rounds the window itself.',
             min: 0,
             max: 40,
             suffix: 'px',

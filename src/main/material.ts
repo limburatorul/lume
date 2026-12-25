@@ -8,6 +8,8 @@ import type { Backdrop, MaterialMode } from '../shared/types.js'
  * is the muddy slab people see on Windows 10.
  */
 const BACKDROP_BUILD = 22621
+/** Windows 10 2004: the first that can leave one window out of a screen capture. */
+const EXCLUDE_BUILD = 19041
 
 export function describeMaterial(input: {
   platform: string
@@ -27,6 +29,18 @@ export function describeMaterial(input: {
       mode: 'fallback',
       reason: 'This is not Windows, so DWM cannot draw a backdrop. The panel is painted solid.',
     }
+  }
+  if (input.backdrop === 'liquid') {
+    if (!(input.build >= EXCLUDE_BUILD)) {
+      return {
+        mode: 'fallback',
+        reason: `Windows build ${input.build || 'unknown'} is below ${EXCLUDE_BUILD} (Windows 10 2004). The glass would capture itself, so the panel is painted solid.`,
+      }
+    }
+    if (input.transparency === false) {
+      return { mode: 'fallback', reason: 'Transparency effects are off in Windows settings, so the panel is painted solid.' }
+    }
+    return { mode: 'liquid', reason: `Windows build ${input.build} can leave Lume out of a screen capture. Lume draws the glass itself.` }
   }
   if (!(input.build >= BACKDROP_BUILD)) {
     return {

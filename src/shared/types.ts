@@ -88,7 +88,7 @@ export interface UiOverrides {
   accentColor: string | null
 }
 
-export type Backdrop = 'acrylic' | 'mica' | 'tabbed' | 'none'
+export type Backdrop = 'acrylic' | 'mica' | 'tabbed' | 'liquid' | 'none'
 
 /**
  * How the launcher window is actually painted, which is not always what
@@ -96,8 +96,17 @@ export type Backdrop = 'acrylic' | 'mica' | 'tabbed' | 'none'
  * - `native` — DWM is drawing acrylic, mica or tabbed.
  * - `fallback` — a material was requested, but this Windows will not draw one.
  * - `clear` — no material; the theme's own alpha shows a sharp desktop.
+ * - `liquid` — a clear window, whose page draws the glass from a live picture of the screen.
  */
-export type MaterialMode = 'native' | 'fallback' | 'clear'
+export type MaterialMode = 'native' | 'fallback' | 'clear' | 'liquid'
+
+/** The display the launcher is shown on, in the same units as the window's position. */
+export interface ScreenArea {
+  x: number
+  y: number
+  width: number
+  height: number
+}
 /** 'fixed' always uses `theme`; 'system' switches with the Windows setting. */
 export type ColorScheme = 'fixed' | 'system'
 export type ScreenChoice = 'cursor' | 'primary' | 'focus'

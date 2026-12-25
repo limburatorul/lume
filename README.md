@@ -181,7 +181,20 @@ see-through window.
 | `acrylic` | Blurs whatever is behind the window, apps included — the frosted look |
 | `mica` | Samples only the desktop wallpaper, so it reads flat over other windows |
 | `tabbed` | Mica variant, same caveat |
+| `liquid` | The glass from Dock Labs, drawn by Lume: a lens at the rim that bends and splits what is behind it, live. Needs Windows 10 2004 or newer |
 | `none` | No system material; opacity alone decides transparency, and it stays sharp |
+
+`liquid` is drawn from a live picture of the screen, taken only while the launcher
+is open and never stored or sent. Lume has to be left out of that picture, and
+Windows leaves it out of every other one too: screenshots, recordings and shared
+screens do not show the launcher while this material is chosen. Where the theme's
+text would be hard to read, the glass takes on more of the theme's colour.
+
+It moves like Dock Labs' glass too. A drop and a light follow the pointer, and the
+edge swells where the pointer comes near it. A press sends out a ring, the arrow
+keys send a drop down the side to the new row, a wave runs along the top as Lume
+opens, and the panel eases to its new height. Turning off Lume's open animation
+(`useAnimation`), or Windows' animation effects, stops all of it.
 
 Switching between `none` and a material rebuilds the launcher window, because
 whether the window is transparent can only be decided when it is created.
@@ -255,7 +268,7 @@ which is watched — edit it by hand and the running app picks the change up.
 | `searchDelay` | Milliseconds to wait after a keystroke; 0 searches on every key |
 | `colorScheme` | `fixed` uses `theme` always; `system` swaps with Windows |
 | `theme` / `themeLight` | Theme file names without `.css`; `themeLight` only matters under `system` |
-| `backdrop` | `acrylic` \| `mica` \| `tabbed` \| `none` |
+| `backdrop` | `acrylic` \| `liquid` \| `mica` \| `tabbed` \| `none` |
 | `useDropShadow` | Shadow behind the window |
 | `useAnimation` / `animationSpeed` | Open animation and its length in ms |
 | `windowWidth` | Window width in px |

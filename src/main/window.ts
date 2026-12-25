@@ -1,8 +1,8 @@
-import { app, BrowserWindow, nativeTheme, screen } from 'electron'
+import { app, BrowserWindow, desktopCapturer, nativeTheme, screen, type DesktopCapturerSource } from 'electron'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import type { MaterialMode } from '../shared/types.js'
+import type { Backdrop, MaterialMode } from '../shared/types.js'
 import { materialMode, materialReport } from './material.js'
 import { settings } from './settings.js'
 
@@ -12,6 +12,8 @@ const PRELOAD = path.resolve(here, '..', 'preload', 'index.cjs')
 
 const INITIAL_HEIGHT = 64
 
+type SystemBackdrop = Exclude<Backdrop, 'liquid'>
+
 /*
  * Room left around the panel when nothing is drawing a system shadow, so the
  * CSS shadow has somewhere to paint. A transparent window clips ink outside
@@ -20,6 +22,10 @@ const INITIAL_HEIGHT = 64
  */
 const CLEAR_PAD_X = 44
 const CLEAR_PAD_Y = 52
+
+/** The same around the liquid glass, which also swells past the panel: 32+32 and 28+40. */
+const LIQUID_PAD_X = 64
+const LIQUID_PAD_Y = 68
 
 // Set as the app quits, so only then does the launcher's window really close.
 let quitting = false
@@ -42,6 +48,22 @@ function note(line: string) {
   }
 }
 
+let sources: { displays: string; list: Promise<DesktopCapturerSource[]> } | null = null
+
+/** Listing the screens takes some 200 ms, so it is done ahead, and again only when the displays change. */
+function screenSources(): Promise<DesktopCapturerSource[]> {
+  const displays = screen.getAllDisplays().map((d) => d.id).join()
+  if (sources?.displays !== displays) {
+    const list = desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 0, height: 0 } }).catch((err) => {
+      console.error('[window] could not list the screens:', err)
+      sources = null
+      return []
+    })
+    sources = { displays, list }
+  }
+  return sources.list
+}
+
 export class LauncherWindow {
   win: BrowserWindow | null = null
   private ready = false
@@ -57,7 +79,7 @@ export class LauncherWindow {
     this.mode = materialMode(cfg.backdrop)
     note(materialReport(cfg.backdrop))
     const native = this.mode === 'native'
-    const clear = this.mode === 'clear'
+    const clear = this.isClear()
 
     this.win = new BrowserWindow({
       width: this.frameWidth(),
@@ -73,14 +95,15 @@ export class LauncherWindow {
       alwaysOnTop: cfg.showAtTopmost,
       /*
        * A system backdrop is drawn by DWM behind an opaque-flagged window.
-       * Only "no material" is a transparent window, so the theme's own alpha
-       * can show the desktop. The fallback stays opaque on purpose: before
-       * Windows 11 22H2, and when transparency effects are off, DWM paints a
-       * flat gray and a translucent tint over that gray looks muddy.
+       * Only "no material" and the liquid glass are a transparent window, so the
+       * theme's own alpha, or the room around the glass, can show the desktop.
+       * The fallback stays opaque on purpose: before Windows 11 22H2, and when
+       * transparency effects are off, DWM paints a flat gray and a translucent
+       * tint over that gray looks muddy.
        */
       transparent: clear,
       backgroundColor: clear || native ? '#00000000' : this.fallbackColor(),
-      backgroundMaterial: native ? cfg.backdrop : undefined,
+      backgroundMaterial: native ? (cfg.backdrop as SystemBackdrop) : undefined,
       roundedCorners: true,
       hasShadow: clear ? false : cfg.useDropShadow,
       /*
@@ -139,6 +162,14 @@ export class LauncherWindow {
       this.ready = true
     })
 
+    if (this.mode === 'liquid') {
+      void screenSources()
+      win.webContents.session.setDisplayMediaRequestHandler(async (_request, callback) => {
+        const id = String(screen.getDisplayMatching(win.getBounds()).id)
+        callback({ video: (await screenSources()).find((source) => source.display_id === id) })
+      })
+    }
+
     // Never let the launcher navigate; external links go to the real browser.
     this.win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
 
@@ -179,10 +210,10 @@ export class LauncherWindow {
       // window is hidden, or Windows 11 24H2/25H2 clears the client area.
       const wasVisible = this.win.isVisible()
       if (wasVisible) this.hide('material change')
-      this.win.setBackgroundMaterial(cfg.backdrop)
+      this.win.setBackgroundMaterial(cfg.backdrop as SystemBackdrop)
       if (wasVisible) this.show()
     }
-    this.win.setHasShadow(next === 'clear' ? false : cfg.useDropShadow)
+    this.win.setHasShadow(this.isClear() ? false : cfg.useDropShadow)
     this.raise()
     const [x, y] = this.win.getPosition()
     const [w, h] = this.win.getSize()
@@ -192,12 +223,19 @@ export class LauncherWindow {
     return false
   }
 
+  /** Whether the page paints the whole panel in a transparent window. */
+  private isClear() {
+    return this.mode === 'clear' || this.mode === 'liquid'
+  }
+
   /** Horizontal padding around a clear window, so its CSS shadow is not clipped. */
   private gutterX() {
+    if (this.mode === 'liquid') return LIQUID_PAD_X
     return this.mode === 'clear' && settings.get().useDropShadow ? CLEAR_PAD_X : 0
   }
 
   private gutterY() {
+    if (this.mode === 'liquid') return LIQUID_PAD_Y
     return this.mode === 'clear' && settings.get().useDropShadow ? CLEAR_PAD_Y : 0
   }
 
@@ -279,6 +317,9 @@ export class LauncherWindow {
       this.shownAt = Date.now()
       this.win.showInactive()
       this.win.focus()
+      // The liquid glass is drawn over a live picture of the screen, which must not have the glass
+      // in it. Electron 33 drops this each time the window is shown, so it is set after, every time.
+      if (this.mode === 'liquid') this.win.setContentProtection(true)
       /*
        * The backdrop material is set when the window is created, and not again
        * here. On Windows 11 24H2/25H2, setBackgroundMaterial on a window that
@@ -288,7 +329,7 @@ export class LauncherWindow {
        */
       this.raise()
       note(`[window] show ${this.mode} ${settings.get().backdrop}`)
-      this.win.webContents.send('window:shown')
+      this.win.webContents.send('window:shown', screen.getDisplayMatching(this.win.getBounds()).bounds)
       const shown = this.win
       setTimeout(() => {
         if (this.win !== shown || shown.isDestroyed() || !shown.isVisible()) return
