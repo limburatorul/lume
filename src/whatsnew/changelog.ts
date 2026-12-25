@@ -12,6 +12,17 @@ export interface ChangelogEntry {
 // a new x.y.0 also gets a title for its What's new banner.
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.5.10',
+    date: '2026-12-25',
+    changes: [
+      'New background material: **Liquid glass**, the glass from Dock Labs. Its rim bends and splits whatever is behind Lume, live. Turn it on under **Settings → Appearance → Background material**; it needs Windows 10 2004 or newer, with transparency effects on.',
+      'The glass moves. A drop and a light follow the pointer, a press sends out a ring, and the arrow keys send a drop down the side to the new row. Turning off Lume’s open animation, or Windows’ animation effects, keeps it still.',
+      'While Liquid glass is chosen, Lume does not appear in screenshots, recordings or shared screens. The glass is drawn from a live picture of the screen, never stored or sent, and Lume must not be in it. Between openings only a stamp-sized picture is taken, once a minute, so the glass can start at once; nothing reads it.',
+      'On some PCs, Lume started with administrator rights right after an update, and so did whatever was opened from it until Lume was restarted. It now starts with your normal rights.',
+      'Lume no longer counts as an open app: Alt+Tab and docks leave it out. Dock Labs used to fade a black rectangle where Lume had been, each time it closed.',
+    ],
+  },
+  {
     version: '0.5.9',
     date: '2026-12-23',
     changes: [

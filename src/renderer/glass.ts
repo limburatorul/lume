@@ -25,16 +25,48 @@
  * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
  * SOFTWARE.
  */
-import type { ScreenArea } from '../shared/types.js'
+import type { ScreenArea, ScreenPoint } from '../shared/types.js'
 import * as motion from './motion.js'
 
 /** The pointer's drop, a press, a splash, the wave as it opens, and a drop that runs with the selection. */
 const SWELLS = 5
 
+/** Pieces of the pointer's last way that are left out of the picture, and how long (ms) a picture may take to get here. */
+const HOLES = 8
+const LATE = 200
+
+/** How long (ms) Lume stays unseen for its glass, before the plain panel is shown. */
+const PATIENCE = 150
+
 const VERTEX = `#version 300 es
 void main() {
   vec2 uv = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
   gl_Position = vec4(uv * 2.0 - 1.0, 0, 1);
+}`
+
+// Windows' pointer is in the picture of the screen, and would show again under the
+// real one. As in Dock Labs, what was behind it before stays where it is now.
+const CLEAN = `#version 300 es
+precision highp float;
+
+uniform sampler2D Raw;
+uniform vec4 Hole[${HOLES}]; // left, top, right, bottom
+uniform float First;       // nothing was there before: the holes are filled from their sides
+out vec4 color;
+
+void main() {
+  vec2 px = gl_FragCoord.xy;
+  color = texelFetch(Raw, ivec2(px), 0);
+  for (int i = 0; i < ${HOLES}; ++i) {
+    vec4 h = Hole[i];
+    if (any(lessThan(px, h.xy)) || any(greaterThan(px, h.zw))) continue;
+    if (First == 0.0) discard;
+    vec2 size = vec2(textureSize(Raw, 0));
+    vec4 near = 1.0 / (vec4(px - h.xy, h.zw - px) + 1.0);
+    color = (texture(Raw, vec2(h.x - 1.0, px.y) / size) * near.x + texture(Raw, vec2(px.x, h.y - 1.0) / size) * near.y
+      + texture(Raw, vec2(h.z + 1.0, px.y) / size) * near.z + texture(Raw, vec2(px.x, h.w + 1.0) / size) * near.w) / dot(near, vec4(1));
+    return;
+  }
 }`
 
 const FRAGMENT = `#version 300 es
@@ -261,6 +293,7 @@ interface Move extends Point {
   at: number
 }
 
+const root = document.documentElement
 const still = matchMedia('(prefers-reduced-motion: reduce)')
 
 /**
@@ -274,9 +307,19 @@ class Glass {
   private video = document.createElement('video')
   private gl: WebGL2RenderingContext | null = null
   private uniforms: Record<string, WebGLUniformLocation | null> = {}
-  /** Size of the texture's storage, so it is only made again for another screen. */
+  private glass: WebGLProgram | null = null
+  private cleaner: WebGLProgram | null = null
+  /** The screen as it was captured, and without the pointer. */
+  private raw: WebGLTexture | null = null
+  private clean: WebGLTexture | null = null
+  private target: WebGLFramebuffer | null = null
+  /** Size of the textures' storage, so they are only made again for another screen. */
   private stored = ''
+  /** Whether the next picture is the first since the launcher was shown. */
+  private first = true
   private area: ScreenArea | null = null
+  private kept: Promise<MediaStream | null> | null = null
+  private patience = 0
   /** Counts shows and hides, so a capture that arrives late is thrown away. */
   private run = 0
   private frame = 0
@@ -284,6 +327,8 @@ class Glass {
 
   /** The pointer's drop: where the pointer is, how far the drop is up, and where it is, running after it. */
   private pointer: Point | null = null
+  /** Where on the screen the pointer was of late: a picture that arrives now has it somewhere on that way. */
+  private way: Move[] = []
   private drop = new motion.Spring(0, 22)
   private trailX = new motion.Spring(0, 32)
   private trailY = new motion.Spring(0, 32)
@@ -305,7 +350,7 @@ class Glass {
     this.canvas.addEventListener('webglcontextlost', (e) => {
       e.preventDefault()
       this.gl = null
-      document.documentElement.classList.remove('glass-live')
+      root.classList.remove('glass-live')
     })
 
     document.addEventListener('pointermove', (e) => {
@@ -317,7 +362,7 @@ class Glass {
       this.drop.target = this.lamp.target = 1
       this.invalidate()
     })
-    document.documentElement.addEventListener('pointerleave', () => {
+    root.addEventListener('pointerleave', () => {
       this.drop.target = this.lamp.target = this.hold.target = 0
       this.invalidate()
     })
@@ -336,14 +381,43 @@ class Glass {
     }
   }
 
+  /**
+   * Keeps Lume unseen until it is shown with its glass, and the capture warm: starting the first one
+   * takes Windows some 400 ms, starting another beside it 20. So one of the whole desktop is left
+   * going, the size of a stamp and once a minute, and nothing ever reads it.
+   */
+  ready() {
+    if (root.dataset.material !== 'liquid') return
+    if (!this.area) root.classList.add('glass-wait')
+    try {
+      this.gl ??= this.setup()
+    } catch {
+      // show() tries again, and says so.
+    }
+    const mandatory = { chromeMediaSource: 'desktop', chromeMediaSourceId: 'screen:-1:0', maxFrameRate: 1 / 60, maxWidth: 64, maxHeight: 64 }
+    this.kept ??= navigator.mediaDevices.getUserMedia({ video: { mandatory } as MediaTrackConstraints }).then(
+      (stream) => {
+        stream.getVideoTracks()[0].onended = () => (this.kept = null)
+        return stream
+      },
+      (err) => {
+        console.error('[glass] could not keep the capture warm, so the glass comes in later:', err)
+        return (this.kept = null)
+      },
+    )
+  }
+
   async show(area: ScreenArea) {
     this.hide()
     const run = this.run
     this.area = area
+    this.patience = window.setTimeout(() => {
+      root.classList.add('glass-late')
+      root.classList.remove('glass-wait')
+    }, PATIENCE)
     try {
       this.gl ??= this.setup()
-      // ponytail: the mouse pointer is in the picture too (Electron ignores `cursor: 'never'`), a faint
-      // blur right under the real one. Leaving it out would take a capture of our own.
+      // The pointer is in the picture too (Electron ignores `cursor: 'never'`): see CLEAN.
       const stream = await navigator.mediaDevices.getDisplayMedia({
         // The glass blurs over some 8 px, so half the screen's size loses nothing and costs far less.
         // Both sides are given: with the width alone, a portrait screen comes at a fifth of its size.
@@ -358,9 +432,10 @@ class Glass {
       const next = () => {
         if (run !== this.run) return
         this.upload()
-        const root = document.documentElement
         if (!root.classList.contains('glass-live')) {
+          clearTimeout(this.patience)
           root.classList.add('glass-live')
+          root.classList.remove('glass-wait')
           this.height.rest(this.panel.offsetHeight)
           if (this.moves()) this.wave = performance.now()
         }
@@ -374,20 +449,31 @@ class Glass {
       // Without a picture of the screen the text would sit on a sharp desktop.
       console.error('[glass] could not draw the glass, so the panel is solid:', err)
       this.panel.style.background = 'rgb(var(--surface-rgb))'
+      clearTimeout(this.patience)
+      root.classList.remove('glass-wait')
     }
   }
 
   hide() {
     this.run++
     this.area = null
+    this.first = true
+    this.way = []
     cancelAnimationFrame(this.frame)
     this.frame = this.steppedAt = 0
     for (const spring of [this.drop, this.lamp, this.hold]) spring.rest(0)
     this.ring = this.dent = this.runner = this.wave = this.pointer = null
     this.panel.style.background = this.panel.style.clipPath = ''
-    document.documentElement.classList.remove('glass-live')
+    clearTimeout(this.patience)
+    root.classList.remove('glass-live', 'glass-late')
+    this.ready()
     if (this.video.srcObject) stop(this.video.srcObject as MediaStream)
     this.video.srcObject = null
+  }
+
+  /** The pointer is here on the screen now, over the glass or not. */
+  follow(at: ScreenPoint) {
+    if (this.area) this.way.push({ ...at, at: performance.now() })
   }
 
   /** The selection moved with the keyboard: a drop runs along the panel's side to its new row. */
@@ -407,7 +493,7 @@ class Glass {
   }
 
   private moves() {
-    return !!this.area && document.documentElement.dataset.animate !== 'false' && !still.matches
+    return !!this.area && root.dataset.animate !== 'false' && !still.matches
   }
 
   private invalidate() {
@@ -415,7 +501,7 @@ class Glass {
   }
 
   private resized() {
-    if (!this.area || !document.documentElement.classList.contains('glass-live')) return
+    if (!this.area || !root.classList.contains('glass-live')) return
     const height = this.panel.offsetHeight
     if (this.moves()) {
       this.height.target = height
@@ -465,41 +551,86 @@ class Glass {
   private setup(): WebGL2RenderingContext {
     const gl = this.canvas.getContext('webgl2', { antialias: false, depth: false })
     if (!gl || gl.isContextLost()) throw new Error('WebGL 2 is not available')
-    const program = gl.createProgram()!
-    for (const [type, source] of [
-      [gl.VERTEX_SHADER, VERTEX],
-      [gl.FRAGMENT_SHADER, FRAGMENT],
-    ] as const) {
-      const shader = gl.createShader(type)!
-      gl.shaderSource(shader, source)
-      gl.compileShader(shader)
-      if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(shader) ?? 'shader')
-      gl.attachShader(program, shader)
-    }
-    gl.linkProgram(program)
-    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program) ?? 'program')
-    gl.useProgram(program)
-    for (const name of UNIFORMS) this.uniforms[name] = gl.getUniformLocation(program, name)
+    const [glass, cleaner] = [FRAGMENT, CLEAN].map((fragment) => {
+      const program = gl.createProgram()!
+      for (const [type, source] of [
+        [gl.VERTEX_SHADER, VERTEX],
+        [gl.FRAGMENT_SHADER, fragment],
+      ] as const) {
+        const shader = gl.createShader(type)!
+        gl.shaderSource(shader, source)
+        gl.compileShader(shader)
+        if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(shader) ?? 'shader')
+        gl.attachShader(program, shader)
+      }
+      gl.linkProgram(program)
+      if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program) ?? 'program')
+      return program
+    })
+    this.glass = glass
+    this.cleaner = cleaner
+    for (const name of UNIFORMS) this.uniforms[name] = gl.getUniformLocation(glass, name)
+    for (const name of ['Hole', 'First']) this.uniforms[name] = gl.getUniformLocation(cleaner, name)
+    this.raw = this.clean = this.target = null
     this.stored = ''
     return gl
   }
 
   private upload() {
-    const { gl, video } = this
+    const { gl, video, uniforms } = this
     if (!gl) return
     const [w, h] = [video.videoWidth, video.videoHeight]
     if (this.stored !== w + 'x' + h) {
       this.stored = w + 'x' + h
-      // Immutable storage cannot be resized, so another screen gets a new texture.
-      gl.deleteTexture(gl.getParameter(gl.TEXTURE_BINDING_2D))
-      gl.bindTexture(gl.TEXTURE_2D, gl.createTexture())
-      gl.texStorage2D(gl.TEXTURE_2D, Math.floor(Math.log2(Math.max(w, h))) + 1, gl.RGBA8, w, h)
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR)
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+      this.first = true
+      // Immutable storage cannot be resized, so another screen gets new textures.
+      const texture = (old: WebGLTexture | null, levels: number, filter: number) => {
+        gl.deleteTexture(old)
+        const made = gl.createTexture()
+        gl.bindTexture(gl.TEXTURE_2D, made)
+        gl.texStorage2D(gl.TEXTURE_2D, levels, gl.RGBA8, w, h)
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter)
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+        return made
+      }
+      this.raw = texture(this.raw, 1, gl.LINEAR)
+      this.clean = texture(this.clean, Math.floor(Math.log2(Math.max(w, h))) + 1, gl.LINEAR_MIPMAP_LINEAR)
+      gl.bindFramebuffer(gl.FRAMEBUFFER, (this.target ??= gl.createFramebuffer()))
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.clean, 0)
     }
+    gl.bindTexture(gl.TEXTURE_2D, this.raw)
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, video)
+
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.target)
+    gl.viewport(0, 0, w, h)
+    gl.useProgram(this.cleaner)
+    gl.uniform4fv(uniforms.Hole, this.holes(w))
+    gl.uniform1f(uniforms.First, this.first ? 1 : 0)
+    gl.drawArrays(gl.TRIANGLES, 0, 3)
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+    this.first = false
+
+    gl.bindTexture(gl.TEXTURE_2D, this.clean)
     gl.generateMipmap(gl.TEXTURE_2D)
+  }
+
+  /** The boxes, in the picture's own px, that hold the pointer wherever it was on its last way. */
+  private holes(width: number): Float32Array {
+    const holes = new Float32Array(HOLES * 4).fill(-1)
+    const { area } = this
+    if (!area) return holes
+    this.way = motion.lately(this.way, performance.now(), LATE)
+    const scale = width / area.width
+    const each = Math.ceil(this.way.length / HOLES)
+    for (let i = 0; i * each < this.way.length; i++) {
+      // Each piece begins where the one before it ended, so a fast pointer leaves no gap between them.
+      const piece = this.way.slice(Math.max(i * each - 1, 0), (i + 1) * each)
+      const [xs, ys] = [piece.map((p) => p.x - area.x), piece.map((p) => p.y - area.y)]
+      // The pointer's picture reaches down and right of its hot spot; a text cursor's, to every side.
+      holes.set([Math.min(...xs) - 16, Math.min(...ys) - 16, Math.max(...xs) + 48, Math.max(...ys) + 48].map((v) => v * scale), i * 4)
+    }
+    return holes
   }
 
   /** Every swell of the glass now: x, y, reach and lift in DIP, and how much of a drop it is. */
@@ -551,6 +682,7 @@ class Glass {
     const rush = 1 / Math.max(Math.hypot(vx, vy), 1400)
     const [radius, strength] = this.ring ? motion.ripple((now - this.ring.at) / 1000) : [0, 0]
 
+    gl.useProgram(this.glass)
     gl.viewport(0, 0, width, height)
     gl.uniform2f(uniforms.Screen, area.width * scale, area.height * scale)
     gl.uniform1f(uniforms.Coarser, Math.log2(area.width / video.videoWidth))
@@ -560,7 +692,7 @@ class Glass {
     gl.uniform1f(uniforms.Radius, parseFloat(getComputedStyle(panel).borderTopLeftRadius) * scale)
     gl.uniform1f(uniforms.Scale, scale)
     gl.uniform4f(uniforms.Tint, r / 255, g / 255, b / 255, a)
-    gl.uniform1f(uniforms.Shadow, document.documentElement.dataset.shadow === 'off' ? 0 : 0.35)
+    gl.uniform1f(uniforms.Shadow, root.dataset.shadow === 'off' ? 0 : 0.35)
     gl.uniform4fv(uniforms.Swell, swell)
     gl.uniform1fv(uniforms.Much, much)
     gl.uniform2f(uniforms.Rush, vx * rush, vy * rush)

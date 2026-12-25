@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron'
-import type { Bootstrap, Config, QueryResponse, ScreenArea, ThemeInfo } from '../shared/types.js'
+import type { Bootstrap, Config, QueryResponse, ScreenArea, ScreenPoint, ThemeInfo } from '../shared/types.js'
 
 /**
  * The renderer gets a narrow, explicit surface - no node, no ipcRenderer.
@@ -17,6 +17,7 @@ const api = {
 
   onShown: (cb: (area: ScreenArea) => void) =>
     ipcRenderer.on('window:shown', (_e, area: ScreenArea) => cb(area)),
+  onPointer: (cb: (at: ScreenPoint) => void) => ipcRenderer.on('window:pointer', (_e, at: ScreenPoint) => cb(at)),
   onHidden: (cb: () => void) => ipcRenderer.on('window:hidden', () => cb()),
   onThemeCss: (cb: (css: string) => void) => ipcRenderer.on('theme:css', (_e, css: string) => cb(css)),
   onThemeList: (cb: (list: ThemeInfo[]) => void) =>

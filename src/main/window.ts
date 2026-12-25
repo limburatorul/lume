@@ -72,6 +72,7 @@ export class LauncherWindow {
   private presentQueued = false
   /** When the window was last shown, so a blur in the grace window does not hide it. */
   private shownAt = 0
+  private pointerTimer: NodeJS.Timeout | undefined
 
   create() {
     const cfg = settings.get()
@@ -92,6 +93,9 @@ export class LauncherWindow {
       maximizable: false,
       fullscreenable: false,
       skipTaskbar: true,
+      // A tool window, not one of the user's apps: left out of Alt+Tab and of docks. Dock Labs shrinks and
+      // fades a picture of every app window that closes, and the liquid glass, kept out of captures, is black in it.
+      type: 'toolbar',
       alwaysOnTop: cfg.showAtTopmost,
       /*
        * A system backdrop is drawn by DWM behind an opaque-flagged window.
@@ -331,6 +335,7 @@ export class LauncherWindow {
       note(`[window] show ${this.mode} ${settings.get().backdrop}`)
       this.win.webContents.send('window:shown', screen.getDisplayMatching(this.win.getBounds()).bounds)
       const shown = this.win
+      if (this.mode === 'liquid') this.followPointer(shown)
       setTimeout(() => {
         if (this.win !== shown || shown.isDestroyed() || !shown.isVisible()) return
         this.raise()
@@ -343,6 +348,23 @@ export class LauncherWindow {
       return
     }
     present()
+  }
+
+  /**
+   * Tells the page where the pointer is while the glass is shown, so it can leave it out of the
+   * picture. The page's own events miss a pointer that rests as Lume opens, or grows, over it.
+   */
+  private followPointer(shown: BrowserWindow) {
+    clearInterval(this.pointerTimer)
+    let last = ''
+    const tell = () => {
+      if (shown.isDestroyed() || !shown.isVisible()) return clearInterval(this.pointerTimer)
+      const at = screen.getCursorScreenPoint()
+      if (last === (last = at.x + ',' + at.y)) return
+      shown.webContents.send('window:pointer', at)
+    }
+    tell()
+    this.pointerTimer = setInterval(tell, 8)
   }
 
   hide(reason = 'hide') {

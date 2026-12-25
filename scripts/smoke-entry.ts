@@ -312,6 +312,7 @@ console.log('\n--- glass motion ---')
     ['spring settles without passing its target', steady.spring.settled && steady.most <= 1],
     ['wobble passes its target, then settles', loose.spring.settled && loose.most > 1.05],
     ['splash and run start and end at rest', rests(motion.splash, motion.SPLASH) && rests((t) => motion.run(t)[1], motion.RUN)],
+    ['a pointer that just left was still where it rested', motion.lately([{ at: 0 }, { at: 100 }, { at: 990 }], 1000, 200).length === 2],
     ['the ring is gone when its time is over', motion.ripple(motion.RIPPLE)[1] === 0],
   ]
   for (const [label, ok] of checks) {

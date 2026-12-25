@@ -469,6 +469,7 @@ function applyBootstrap(b: Bootstrap) {
   el.input.placeholder = b.config.showPlaceholder ? b.config.placeholder : ''
   applySearchGlyph()
   reportHeight()
+  glass.ready()
 }
 
 api.onThemeCss((css) => {
@@ -503,6 +504,8 @@ api.onShown((area) => {
   // Re-run so results (and the home screen) reflect the latest usage data.
   void runQuery()
 })
+
+api.onPointer((at) => glass.follow(at))
 
 api.onHidden(() => {
   glass.hide()

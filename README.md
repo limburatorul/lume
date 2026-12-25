@@ -184,8 +184,10 @@ see-through window.
 | `liquid` | The glass from Dock Labs, drawn by Lume: a lens at the rim that bends and splits what is behind it, live. Needs Windows 10 2004 or newer |
 | `none` | No system material; opacity alone decides transparency, and it stays sharp |
 
-`liquid` is drawn from a live picture of the screen, taken only while the launcher
-is open and never stored or sent. Lume has to be left out of that picture, and
+`liquid` is drawn from a live picture of the screen, taken while the launcher is
+open and never stored or sent. So that the glass is there the moment Lume opens,
+a capture of 64 by 64 pixels, one picture a minute, is kept going in between;
+nothing reads it. Lume has to be left out of that picture, and
 Windows leaves it out of every other one too: screenshots, recordings and shared
 screens do not show the launcher while this material is chosen. Where the theme's
 text would be hard to read, the glass takes on more of the theme's colour.

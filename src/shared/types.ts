@@ -100,10 +100,13 @@ export type Backdrop = 'acrylic' | 'mica' | 'tabbed' | 'liquid' | 'none'
  */
 export type MaterialMode = 'native' | 'fallback' | 'clear' | 'liquid'
 
-/** The display the launcher is shown on, in the same units as the window's position. */
-export interface ScreenArea {
+export interface ScreenPoint {
   x: number
   y: number
+}
+
+/** The display the launcher is shown on, in the same units as the window's position. */
+export interface ScreenArea extends ScreenPoint {
   width: number
   height: number
 }

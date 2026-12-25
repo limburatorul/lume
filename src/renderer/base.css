@@ -241,8 +241,17 @@ html.glass-live .lume {
   box-shadow: none;
 }
 
-html.glass-live .glass,
-html.glass-live .lume {
+/*
+ * The panel and its glass come and go as one: nothing is drawn until the first
+ * picture of the screen, nor from the moment Lume hides. Should the picture
+ * take too long, the plain panel is shown, and the glass eases in over it.
+ */
+html[data-material="liquid"].glass-wait body {
+  opacity: 0;
+}
+
+html.glass-late.glass-live .glass,
+html.glass-late.glass-live .lume {
   transition: opacity var(--anim-duration) var(--anim-ease), background-color var(--anim-duration) var(--anim-ease),
     box-shadow var(--anim-duration) var(--anim-ease);
 }

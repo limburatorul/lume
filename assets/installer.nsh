@@ -4,6 +4,16 @@
 ; copy's uninstaller with --updated, which removes the program and its
 ; shortcuts and never the data (deleteAppDataOnUninstall was never set).
 
+; Starts Lume without the installer's administrator rights, for every place that does (also
+; electron-builder's own). StdUtils asks the desktop's window in Explorer to do it, and where that
+; one is not registered it quietly starts Lume as administrator, with all that Lume opens after it.
+; Explorer itself, handed the shortcut, passes it on to the copy that runs as the user.
+!undef StdUtils.ExecShellAsUser
+!define StdUtils.ExecShellAsUser "!insertmacro startAsUser"
+!macro startAsUser out file verb args
+  Exec '"$WINDIR\explorer.exe" "${file}"'
+!macroend
+
 ; A first per-machine install goes to the studio's folder; a later one stays
 ; where the registry says. A /D= naming the old per-user folder (what an
 ; updater from before the move passes) is ignored the same way.

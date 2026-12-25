@@ -78,3 +78,8 @@ export function run(t: number): [along: number, height: number] {
   const p = Math.min(Math.max(t / RUN, 0), 1)
   return [smooth(0, 1, p), Math.sin(p * Math.PI)]
 }
+
+/** The places something was at during the last `late` ms. It was at each until it was at the next one. */
+export function lately<T extends { at: number }>(way: T[], now: number, late: number): T[] {
+  return way.filter((_, i) => i === way.length - 1 || now - way[i + 1].at < late)
+}
