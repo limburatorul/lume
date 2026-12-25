@@ -42,7 +42,7 @@ precision highp float;
 
 uniform sampler2D Bg;    // the whole screen, first row at the top
 uniform vec2 Screen;     // the screen's size in px
-uniform float Coarser;   // mip levels already lost: the picture is smaller than the screen
+uniform float Coarser;   // mip levels already lost: the picture is smaller than the screen in DIP
 uniform vec2 Origin;     // the window's top left on the screen
 uniform float Height;    // the window's height
 uniform vec4 Shape;      // the glass in window px: left, top, right, bottom
@@ -200,7 +200,7 @@ void main() {
 
   // The drop is clearer than the glass around it.
   float lod = BlurLod - 0.9 * drop;
-  float spread = exp2(lod) * 0.75;
+  float spread = exp2(lod) * 0.75 * Scale;
   vec3 col = dot(off, off) > 0.25 ? spectral(px, off, lod, spread, Dispersion * (1.0 + 0.6 * drop)) : blurred(px, lod, spread);
 
   // Vibrancy: what is under the glass reads a little richer and brighter.
@@ -210,7 +210,7 @@ void main() {
   // text colours, so the glass takes on more of the theme's surface instead,
   // just enough for that text to be read. The rim, which carries none, stays clear.
   float ground = dot(Tint.rgb, Luma);
-  float behind = dot(blurred(px + off, 5.0, 24.0), Luma);
+  float behind = dot(blurred(px + off, 5.0, 24.0 * Scale), Luma);
   float target = ground < 0.5 ? min(behind, 0.34) : max(behind, 0.72);
   float need = abs(behind - target) / max(abs(behind - ground), 1e-3);
   float tint = Tint.a * (1.0 - 0.3 * drop * (1.0 - Tint.a));
@@ -553,7 +553,7 @@ class Glass {
 
     gl.viewport(0, 0, width, height)
     gl.uniform2f(uniforms.Screen, area.width * scale, area.height * scale)
-    gl.uniform1f(uniforms.Coarser, Math.log2((area.width * scale) / video.videoWidth))
+    gl.uniform1f(uniforms.Coarser, Math.log2(area.width / video.videoWidth))
     gl.uniform2f(uniforms.Origin, (window.screenX - area.x) * scale, (window.screenY - area.y) * scale)
     gl.uniform1f(uniforms.Height, height)
     gl.uniform4f(uniforms.Shape, left * scale, top * scale, (left + offsetWidth) * scale, (top + glass) * scale)
