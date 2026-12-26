@@ -3,6 +3,7 @@ import path from 'node:path'
 import type { ResultItem } from '../../shared/types.js'
 import { readCard, sharedRoot } from '../ecosystem.js'
 import { scoreCandidate } from '../search/fuzzy.js'
+import { rankScore } from '../search/rank.js'
 
 interface Entry {
   id: string
@@ -122,7 +123,7 @@ export function sisterCounts(): Record<string, number> {
   return counts
 }
 
-export function sistersProvider(query: string): ResultItem[] {
+export function sistersProvider(query: string, frecencyWeight: number): ResultItem[] {
   const q = query.trim()
   if (q.length < 2) return []
   const out: ResultItem[] = []
@@ -138,7 +139,9 @@ export function sistersProvider(query: string): ResultItem[] {
       glyph: GLYPHS[e.kind] ?? 'app',
       // Just under an app match of the same quality: typing "steam" should
       // still reach Steam itself before a game that happens to share a word.
-      score: match.normalized * 0.95,
+      // Through rankScore, because an app's match counts only for its share of
+      // the blend: left whole, any game outranks every app but the daily ones.
+      score: rankScore(q, match.normalized, e.id, frecencyWeight) * 0.95,
       provider: 'sisters',
       matches: match.positions,
       action: { kind: 'launch', target: e.exe, args: e.args },

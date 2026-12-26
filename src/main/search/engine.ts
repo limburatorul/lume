@@ -27,7 +27,7 @@ export function search(rawQuery: string): ResultItem[] {
   const items = [
     ...calculatorProvider(query),
     ...appsProvider(query),
-    ...sistersProvider(query),
+    ...sistersProvider(query, cfg.frecencyWeight),
     ...systemProvider(query),
     ...websearchProvider(query),
   ]

@@ -214,7 +214,7 @@ console.log('\n--- sister apps ---')
   card('hotkeyscan', 'HotkeyScan', exe, { commands: { check: ['--check', '{combo}'] } })
 
   process.env.APPDATA = root
-  const got = sistersProvider('witcher')
+  const got = sistersProvider('witcher', 0.5)
   const w3 = got.find((r) => r.title === 'The Witcher 3')
   const bad = got.find((r) => r.title === 'Witcher bad args')
   const checks: Array<[string, boolean]> = [
@@ -230,6 +230,8 @@ console.log('\n--- sister apps ---')
     ['stash: only the valid items, eight args and 1,024 chars allowed', got.filter((r) => r.subtitle.startsWith('Stash')).map((r) => r.title).sort().join('|') === 'Witcher backup 2026-10-20|Witcher eight args|Witcher longest arg'],
     ["an item's own icon comes before its app's", got.find((r) => r.title === 'Witcher eight args')?.iconKey === 'C:\\Pins\\notes.txt|' + exe],
     ['a network icon is ignored', got.find((r) => r.title === 'Witcher longest arg')?.iconKey === exe],
+    // Shelf's "Terminator" used to push a freshly installed "Terminal (Console Labs)" down the list.
+    ['a game stays under a never-launched app that matches as well', [0, 0.35, 0.5].every((w) => sistersProvider('the witcher 3', w)[0].score < rankScore('the witcher 3', scoreCandidate('the witcher 3', 'The Witcher 3')!.normalized, 'app:fresh', w))],
     ['electron accelerator to HotkeyScan', toHotkeyScanCombo('CommandOrControl+Super+Space') === 'Ctrl+Win+Space'],
   ]
   const holds = seeWhoHolds('Alt+Space')
@@ -257,7 +259,7 @@ console.log('\n--- sister apps ---')
   checks.push(['card names the data folder', own.data === path.join(root, 'Lume')])
 
   process.env.APPDATA = path.join(root, 'nowhere')
-  checks.push(['no shared folder: no results', sistersProvider('witcher').length === 0])
+  checks.push(['no shared folder: no results', sistersProvider('witcher', 0.5).length === 0])
   checks.push(['no HotkeyScan: its page', 'url' in seeWhoHolds('Alt+Space')])
   checks.push(['works with: at most three missing, most useful first', worksWith().lines.map((l) => l.name).join(',') === 'Shelf,File Labs,HotkeyScan'])
   checks.push(['works with: nothing bought, no offer', worksWith().offer.length === 0])
