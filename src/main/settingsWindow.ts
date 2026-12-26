@@ -22,8 +22,16 @@ function overlay() {
   }
 }
 
+/** What's new that is due after a start in the tray: it opens with Settings, not on its own. */
+let due: (() => void) | undefined
+
+export function holdWhatsNew(onClosed: () => void) {
+  due = onClosed
+}
+
 /** `section` is the page to open on, by its id in the settings page. */
 export function openSettings(section = '') {
+  if (due) openWhatsNew()
   if (win && !win.isDestroyed()) {
     if (section) void win.webContents.executeJavaScript(`location.hash = ${JSON.stringify(section)}`)
     if (win.isMinimized()) win.restore()
@@ -77,7 +85,8 @@ let whatsNew: BrowserWindow | null = null
  * and a 960 x 170 banner at full size. The notes are bundled into the page,
  * so it needs no bridge: only the running version, to open on its release.
  */
-export function openWhatsNew(onClosed?: () => void) {
+export function openWhatsNew(onClosed = due) {
+  due = undefined
   if (whatsNew && !whatsNew.isDestroyed()) {
     if (whatsNew.isMinimized()) whatsNew.restore()
     whatsNew.show()

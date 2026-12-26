@@ -23,7 +23,8 @@ import { closeNotice, notice } from './notice.js'
 import { sisterCounts } from './providers/sisters.js'
 import { search } from './search/engine.js'
 import { settings } from './settings.js'
-import { notifySettings, openSettings, openWhatsNew, settingsWindow } from './settingsWindow.js'
+import { holdWhatsNew, notifySettings, openSettings, openWhatsNew, settingsWindow } from './settingsWindow.js'
+import { startsHidden } from './startHidden.js'
 import { usage } from './store.js'
 import { themes } from './themes.js'
 import { updater } from './updater.js'
@@ -361,7 +362,7 @@ function wireEvents() {
  * before this start is an update from before 0.4.1, and a fresh install has
  * nothing new to tell.
  */
-function whatsNewAfterUpdate(hadConfig: boolean) {
+function whatsNewAfterUpdate(hadConfig: boolean, hidden: boolean) {
   const file = path.join(app.getPath('userData'), 'last-seen-version')
   let seen = ''
   try {
@@ -379,8 +380,9 @@ function whatsNewAfterUpdate(hadConfig: boolean) {
       console.error('[whatsnew] could not record the version:', err)
     }
   }
-  if (seen || hadConfig) openWhatsNew(markSeen)
-  else markSeen()
+  if (!seen && !hadConfig) markSeen()
+  else if (hidden) holdWhatsNew(markSeen)
+  else openWhatsNew(markSeen)
 }
 
 /* ------------------------------------------------------------- lifecycle */
@@ -392,7 +394,7 @@ if (!app.requestSingleInstanceLock()) {
     // `lume.exe --settings` from an installed shortcut reaches the running
     // instance here rather than starting a second copy.
     if (argv.includes('--settings')) openSettings()
-    else launcherWindow.show()
+    else if (!argv.includes('--hidden')) launcherWindow.show()
   })
 
   // A launcher lives in the tray; registering this listener at all suppresses
@@ -401,6 +403,8 @@ if (!app.requestSingleInstanceLock()) {
 
   app.whenReady().then(async () => {
     app.setAppUserModelId('dev.tucu.lume')
+    // --hidden, or the restart after an update that found no window open.
+    const afterUpdate = startsHidden(app.getPath('userData'), app.getVersion(), process.argv)
     const hadConfig = fs.existsSync(path.join(app.getPath('userData'), 'config.json'))
     settings.init()
     themes.init()
@@ -417,14 +421,14 @@ if (!app.requestSingleInstanceLock()) {
     await appIndex.init()
     applyStartupSetting()
     updater.init()
-    whatsNewAfterUpdate(hadConfig)
+    const startHidden = afterUpdate || settings.get().hideOnStartup
+    whatsNewAfterUpdate(hadConfig, startHidden)
 
     if (process.argv.includes('--settings')) {
       openSettings()
       return
     }
 
-    const startHidden = process.argv.includes('--hidden') || settings.get().hideOnStartup
     if (!startHidden) launcherWindow.show()
   })
 

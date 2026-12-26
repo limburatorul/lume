@@ -12,6 +12,13 @@ export interface ChangelogEntry {
 // a new x.y.0 also gets a title for its What's new banner.
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.5.12',
+    date: '2026-12-26',
+    changes: [
+      'After an update, Lume comes back the way it was: with its window if it was open, or only next to the clock if it was not. What’s new then waits until you open Settings.'
+    ],
+  },
+  {
     version: '0.5.11',
     date: '2026-12-26',
     changes: [

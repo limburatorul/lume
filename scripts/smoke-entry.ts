@@ -10,6 +10,7 @@ import { openInFileLabs, seeWhoHolds, toHotkeyScanCombo, worksWith, writeCard } 
 import { CHANGELOG } from '../src/whatsnew/changelog.js'
 import { resolveMaterial } from '../src/main/material.js'
 import { moveDataFolder } from '../src/main/datafolder.js'
+import { noteHidden, startsHidden } from '../src/main/startHidden.js'
 import * as motion from '../src/renderer/motion.js'
 import { spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
@@ -364,6 +365,29 @@ console.log('\n--- data folder ---')
     console.log((ok ? 'ok  ' : 'FAIL') + '  ' + label)
   }
   rmSync(root, { recursive: true, force: true })
+}
+
+// An update keeps Lume as it was: the marker only with no window open, only for the installed version, once.
+{
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'lume-hidden-'))
+  const win = (visible: boolean, minimized: boolean) => ({ isDestroyed: () => false, isVisible: () => visible, isMinimized: () => minimized })
+  const after = (version = '2.0.0', argv: string[] = []) => startsHidden(dir, version, argv)
+  const checks: Array<[string, boolean]> = []
+  noteHidden(dir, '2.0.0', win(false, false), null)
+  checks.push(['hidden: no window before, none after', after()])
+  checks.push(['hidden: the marker is gone after one start', !after()])
+  noteHidden(dir, '2.0.0', null, win(true, false))
+  checks.push(['hidden: Settings open before, no marker', !after()])
+  noteHidden(dir, '2.0.0', win(false, true))
+  checks.push(['hidden: minimized counts as open', !after()])
+  noteHidden(dir, '2.0.0')
+  checks.push(['hidden: a setup that did not take hides nothing and leaves no marker', !after('1.0.0') && !after()])
+  checks.push(['hidden: --hidden', after('2.0.0', ['--hidden'])])
+  for (const [label, ok] of checks) {
+    if (!ok) failures++
+    console.log((ok ? 'ok  ' : 'FAIL') + '  ' + label)
+  }
+  rmSync(dir, { recursive: true, force: true })
 }
 
 // What's new: newest first, real dates, and the version being built has its notes.

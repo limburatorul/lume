@@ -8,6 +8,9 @@ import path from 'node:path'
 import type { UpdateStatus } from '../shared/types.js'
 import pkg from '../../package.json' with { type: 'json' }
 import { settings } from './settings.js'
+import { settingsWindow } from './settingsWindow.js'
+import { noteHidden } from './startHidden.js'
+import { launcherWindow } from './window.js'
 
 const { autoUpdater } = electronUpdater
 
@@ -217,7 +220,10 @@ class Updater extends EventEmitter {
       ],
       { env: { ...process.env, LUME_SETUP: ready.file }, windowsHide: true },
       (err) => {
-        if (!err) return app.quit()
+        if (!err) {
+          noteHidden(app.getPath('userData'), version, launcherWindow.win, settingsWindow())
+          return app.quit()
+        }
         this.fail(`Windows did not get permission to install Lume ${version}. Lume keeps running.`, this.readyStatus()!)
       },
     )
