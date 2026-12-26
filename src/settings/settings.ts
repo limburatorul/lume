@@ -1006,8 +1006,8 @@ function renderUpdatePanel(): HTMLElement {
         break
       case 'ready':
         title.textContent = 'Version ' + s.version + ' is ready'
-        detail.textContent = 'It installs when Lume restarts.'
-        action.textContent = 'Restart now'
+        detail.textContent = 'Downloaded and checked. Installing it restarts Lume; Windows asks for permission first.'
+        action.textContent = 'Install version ' + s.version
         action.hidden = false
         action.onclick = () => void api.installUpdate()
         break
@@ -1212,8 +1212,43 @@ api.onThemesChanged((list) => {
   if (current === 'appearance') renderSection()
 })
 
+/** A downloaded update, at the bottom of the sidebar. */
+function paintUpdateBar() {
+  const bar = document.getElementById('update-bar')!
+  const s = updateStatus
+  const ready = s.state === 'ready' ? s : null
+  bar.hidden = !ready && !s.problem
+  bar.replaceChildren()
+  bar.classList.toggle('folded', !!ready?.later && !s.problem)
+  const install = (label: string) => {
+    const b = el('button', { class: 'primary', textContent: label })
+    b.addEventListener('click', () => void api.installUpdate())
+    return b
+  }
+  if (ready?.later && !s.problem) {
+    bar.append(install('Install version ' + ready.version))
+    return
+  }
+  const title = s.problem ? 'Update not installed' : ready ? 'Version ' + ready.version + ' is ready' : ''
+  bar.append(el('div', { class: 'update-title', textContent: title }))
+  const text = s.problem ?? ready?.note
+  // Release notes are cut to two lines; why it was not installed is said whole.
+  if (text) bar.append(el('div', { class: s.problem ? 'update-note whole' : 'update-note', textContent: text, title: text }))
+  if (!ready) return
+  const later = el('button', { class: 'ghost', textContent: 'Later' })
+  later.addEventListener('click', () => void api.laterUpdate())
+  bar.append(install('Install and restart'), later)
+}
+
+addEventListener('hashchange', () => {
+  current = location.hash.slice(1)
+  renderNav()
+  renderSection()
+})
+
 api.onUpdateStatus((s) => {
   updateStatus = s
+  paintUpdateBar()
   if (current === 'startup') renderSection()
 })
 
@@ -1234,6 +1269,8 @@ void (async () => {
     api.updateStatus(),
     api.appVersion(),
   ])
+  paintUpdateBar()
+  if (location.hash) current = location.hash.slice(1)
   document.getElementById('version')!.textContent = 'v' + appVersion
   renderNav()
   renderSection()

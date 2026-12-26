@@ -1,7 +1,10 @@
-import { app, Notification, shell } from 'electron'
+import { app, shell } from 'electron'
 import electronUpdater from 'electron-updater'
 import { execFile } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { EventEmitter } from 'node:events'
+import fs from 'node:fs'
+import path from 'node:path'
 import type { UpdateStatus } from '../shared/types.js'
 import pkg from '../../package.json' with { type: 'json' }
 import { settings } from './settings.js'
@@ -32,6 +35,23 @@ function isNewer(candidate: string, current: string): boolean {
   return false
 }
 
+const NOT_DOWNLOADED = 'The update could not be downloaded. Try again later.'
+
+/** The first line of the release notes (GitHub hands them over as HTML), for the update notice. */
+function firstLine(notes: unknown): string {
+  const text = (typeof notes === 'string' ? notes : '')
+    .replace(/<h\d[^>]*>[\s\S]*?<\/h\d>/gi, '')
+    .replace(/<\/(p|li|div)>|<br\s*\/?>/gi, '\n')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&amp;/g, '&')
+  const line = text.split('\n').map((l) => l.replace(/^[-*#\s]+/, '').replace(/\*\*/g, '').trim()).find(Boolean) ?? ''
+  return line.length > 160 ? line.slice(0, 157).trimEnd() + '...' : line
+}
+
 /**
  * Checking for a new version and installing it are separate capabilities.
  *
@@ -48,7 +68,10 @@ class Updater extends EventEmitter {
   private status: UpdateStatus = { state: 'idle' }
   private timer: NodeJS.Timeout | null = null
   private wired = false
-  private installer = ''
+  /** The downloaded, verified setup. It stays offered until it is installed or a newer one replaces it. */
+  private ready: { version: string; file: string; sha512: string; note: string } | null = null
+  private laterVersion = ''
+  private problem = ''
 
   get current(): UpdateStatus {
     return this.status
@@ -92,8 +115,16 @@ class Updater extends EventEmitter {
       this.set({ state: 'downloading', percent: Math.round(p.percent) }),
     )
     autoUpdater.on('update-downloaded', (info) => {
-      this.installer = info.downloadedFile
-      this.set({ state: 'ready', version: info.version })
+      const name = path.basename(info.downloadedFile)
+      const listed = info.files?.find((f) => path.basename(f.url) === name)
+      this.ready = {
+        version: info.version,
+        file: info.downloadedFile,
+        sha512: listed?.sha512 ?? info.sha512,
+        note: firstLine(info.releaseNotes),
+      }
+      if (this.problem === NOT_DOWNLOADED) this.problem = ''
+      this.set(this.readyStatus()!)
     })
     autoUpdater.on('error', (err) => this.set({ state: 'error', message: err?.message ?? String(err) }))
   }
@@ -134,7 +165,7 @@ class Updater extends EventEmitter {
   }
 
   /** Runs a check now, regardless of the automatic schedule. */
-  async check(): Promise<UpdateStatus> {
+  async check(byHand = false): Promise<UpdateStatus> {
     if (STORE) return this.status
     if (!this.canInstall()) {
       this.set({ state: 'checking' })
@@ -143,7 +174,12 @@ class Updater extends EventEmitter {
     }
     this.wire()
     try {
-      await autoUpdater.checkForUpdates()
+      const result = await autoUpdater.checkForUpdates()
+      // A failed background download reaches the 'error' event; this promise repeats it.
+      // Only a check someone asked for says that the download failed.
+      result?.downloadPromise?.catch(() => {
+        if (byHand) this.fail(NOT_DOWNLOADED, this.current)
+      })
     } catch (err) {
       this.set({ state: 'error', message: err instanceof Error ? err.message : String(err) })
     }
@@ -158,8 +194,19 @@ class Updater extends EventEmitter {
    * running and says so.
    */
   install(): boolean {
-    if (this.status.state !== 'ready') return false
-    const version = this.status.version
+    const ready = this.ready
+    if (this.status.state !== 'ready' || !ready) return false
+    const version = ready.version
+    // Checked again right before it runs: it may have waited for days where other programs can write.
+    if (!this.intact(ready)) {
+      fs.rmSync(ready.file, { force: true })
+      this.ready = null
+      this.fail('The downloaded file had changed, so Lume did not run it.', { state: 'idle' })
+      void this.check()
+      return false
+    }
+    this.problem = ''
+    this.set(this.readyStatus()!)
     execFile(
       'powershell.exe',
       [
@@ -168,16 +215,39 @@ class Updater extends EventEmitter {
         '-Command',
         "try { Start-Process -FilePath $env:LUME_SETUP -ArgumentList '--updated','/S','--force-run' -Verb RunAs; exit 0 } catch { exit 1 }",
       ],
-      { env: { ...process.env, LUME_SETUP: this.installer }, windowsHide: true },
+      { env: { ...process.env, LUME_SETUP: ready.file }, windowsHide: true },
       (err) => {
         if (!err) return app.quit()
-        new Notification({
-          title: 'Update not installed',
-          body: `Windows did not get permission to install Lume ${version}. Lume keeps running; install it later from the tray.`,
-        }).show()
+        this.fail(`Windows did not get permission to install Lume ${version}. Lume keeps running.`, this.readyStatus()!)
       },
     )
     return true
+  }
+
+  private intact(ready: { file: string; sha512: string }): boolean {
+    try {
+      return createHash('sha512').update(fs.readFileSync(ready.file)).digest('base64') === ready.sha512
+    } catch {
+      return false
+    }
+  }
+
+  /** "Later": the waiting version stays on offer, folded, until a newer one arrives. */
+  later() {
+    if (!this.ready) return
+    this.laterVersion = this.ready.version
+    this.problem = ''
+    this.set(this.readyStatus()!)
+  }
+
+  private fail(problem: string, status: UpdateStatus) {
+    this.problem = problem
+    this.set(status)
+  }
+
+  private readyStatus(): UpdateStatus | null {
+    const r = this.ready
+    return r && { state: 'ready', version: r.version, note: r.note, later: this.laterVersion === r.version }
   }
 
   /** Opens the release page, for builds that must be updated by hand. */
@@ -196,6 +266,15 @@ class Updater extends EventEmitter {
   }
 
   private set(status: UpdateStatus) {
+    const ready = this.ready
+    if (ready && status.state !== 'ready') {
+      // A later check (or its failure) must not take the waiting version off the tray and Settings.
+      const newer = 'version' in status && status.version !== ready.version
+      if (newer || status.state === 'current') this.ready = null
+      else status = this.readyStatus()!
+    }
+    if (status.state === 'current') this.problem = ''
+    status = { ...status, problem: this.problem || undefined }
     this.status = status
     this.emit('status', status)
   }

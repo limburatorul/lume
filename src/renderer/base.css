@@ -624,3 +624,45 @@ html[data-animate="false"] .row-hint {
   padding: 1px 6px;
   margin-right: 6px;
 }
+
+/* A downloaded update, one small line under the results. */
+.update-line {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px 8px;
+  font-size: var(--hint-size);
+  color: var(--text-dim);
+}
+
+.update-line[hidden] {
+  display: none;
+}
+
+.update-line span {
+  flex: 1;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.update-line button {
+  flex: none;
+  padding: 3px 10px;
+  border: 0;
+  border-radius: var(--hint-radius);
+  background: var(--hint-bg);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.update-line button.primary {
+  background: var(--row-bg-selected);
+  color: var(--text);
+}
+
+.update-line button:focus-visible {
+  outline: 2px solid var(--accent);
+}

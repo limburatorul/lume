@@ -29,6 +29,7 @@ const api = {
   updateStatus: (): Promise<UpdateStatus> => ipcRenderer.invoke('settings:updateStatus'),
   checkForUpdates: (): Promise<UpdateStatus> => ipcRenderer.invoke('settings:checkForUpdates'),
   installUpdate: (): Promise<boolean> => ipcRenderer.invoke('settings:installUpdate'),
+  laterUpdate: (): Promise<void> => ipcRenderer.invoke('settings:laterUpdate'),
   openDownloadPage: (): Promise<void> => ipcRenderer.invoke('settings:openDownloadPage'),
   onUpdateStatus: (cb: (s: UpdateStatus) => void) =>
     ipcRenderer.on('settings:updateStatus', (_e, s: UpdateStatus) => cb(s)),

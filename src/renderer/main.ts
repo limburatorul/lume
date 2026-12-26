@@ -1,4 +1,4 @@
-import type { Bootstrap, ResultItem, ThemeInfo } from '../shared/types.js'
+import type { Bootstrap, ResultItem, ThemeInfo, UpdateStatus } from '../shared/types.js'
 import type { LumeApi } from '../preload/index.js'
 import { glass } from './glass.js'
 import { glyphSvg } from './glyphs.js'
@@ -26,6 +26,7 @@ const el = {
   emptyState: document.getElementById('empty-state') as HTMLDivElement,
   emptyTitle: document.getElementById('empty-title') as HTMLDivElement,
   emptyHints: document.getElementById('empty-hints') as HTMLDivElement,
+  update: document.getElementById('update') as HTMLDivElement,
 }
 
 let items: ResultItem[] = []
@@ -238,6 +239,36 @@ function reportHeight() {
   })
 }
 
+/** The one small line about a downloaded update, under the results. */
+function renderUpdate(s: UpdateStatus) {
+  const ready = s.state === 'ready' ? s : null
+  el.update.replaceChildren()
+  el.update.hidden = !ready && !s.problem
+  const button = (label: string, run: () => void, primary = false) => {
+    const b = document.createElement('button')
+    b.type = 'button'
+    b.textContent = label
+    if (primary) b.className = 'primary'
+    b.addEventListener('click', run)
+    el.update.append(b)
+  }
+  const say = (text: string) => {
+    const span = document.createElement('span')
+    span.textContent = text
+    span.title = text
+    el.update.append(span)
+  }
+  if (s.problem) say('Update not installed. ' + s.problem)
+  else if (ready && !ready.later) say('Version ' + ready.version + ' is ready')
+  else if (ready) say('')
+  if (ready && ready.later && !s.problem) button('Install version ' + ready.version, () => void api.installUpdate())
+  else if (ready) {
+    button('Later', () => void api.laterUpdate())
+    button('Install and restart', () => void api.installUpdate(), true)
+  }
+  reportHeight()
+}
+
 /* ------------------------------------------------------------------- query */
 
 async function runQuery() {
@@ -342,6 +373,19 @@ document.addEventListener('keydown', (e) => {
     else api.hide()
     return
   }
+
+  // The update line's buttons: Shift+Tab reaches them, and Enter or Space presses the one in focus.
+  if (e.key === 'Tab' && !el.update.hidden && (e.shiftKey || el.update.contains(document.activeElement))) {
+    const buttons = Array.from(el.update.querySelectorAll('button'))
+    if (buttons.length) {
+      e.preventDefault()
+      const next = buttons.indexOf(document.activeElement as HTMLButtonElement) + (e.shiftKey ? -1 : 1)
+      if (e.shiftKey && next === -2) buttons[buttons.length - 1].focus()
+      else (buttons[next] ?? el.input).focus()
+      return
+    }
+  }
+  if ((e.key === 'Enter' || e.key === ' ') && el.update.contains(document.activeElement)) return
 
   if (contextOpen) {
     if (e.key === 'ArrowDown' || (e.ctrlKey && e.key === 'n')) {
@@ -506,6 +550,7 @@ api.onShown((area) => {
 })
 
 api.onPointer((at) => glass.follow(at))
+api.onUpdate(renderUpdate)
 
 api.onHidden(() => {
   glass.hide()
@@ -523,6 +568,7 @@ api.onIndexUpdated((count) => {
 
 void (async () => {
   applyBootstrap(await api.bootstrap())
+  renderUpdate(await api.updateStatus())
   el.input.focus()
   await runQuery()
 })()

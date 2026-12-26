@@ -6,7 +6,6 @@ import {
   Menu,
   nativeImage,
   nativeTheme,
-  Notification,
   shell,
   systemPreferences,
   Tray,
@@ -14,12 +13,13 @@ import {
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import type { Bootstrap, Config, ResultItem } from '../shared/types.js'
+import type { Bootstrap, Config, ResultItem, UpdateStatus } from '../shared/types.js'
 import { moveDataFolder } from './datafolder.js'
 import { seeWhoHolds, toHotkeyScanCombo, worksWith, writeCard } from './ecosystem.js'
 import { execute, open } from './executor.js'
 import { clearIconCache, getIcon, initIcons } from './icons.js'
 import { appIndex } from './indexer/apps.js'
+import { closeNotice, notice } from './notice.js'
 import { sisterCounts } from './providers/sisters.js'
 import { search } from './search/engine.js'
 import { settings } from './settings.js'
@@ -80,18 +80,21 @@ function registerHotkey() {
 
   if (ok) {
     registeredHotkey = wanted
+    closeNotice('hotkey')
   } else {
     // Another app already owns this combination. Say so out loud instead of
     // silently remapping, so the fix is obvious.
     console.error('[hotkey] "' + wanted + '" is already taken by another app')
-    if (Notification.isSupported()) {
-      const note = new Notification({
-        title: 'Lume: hotkey unavailable',
-        body: wanted + ' is already registered by another application. Click to see who holds it, or pick a different one in Settings.',
-      })
-      note.on('click', () => showWhoHolds(wanted))
-      note.show()
-    }
+    notice({
+      key: 'hotkey',
+      title: 'Lume: hotkey unavailable',
+      body: wanted + ' is already registered by another application. See who holds it, or pick a different one in Settings.',
+      buttons: [
+        { label: 'See who holds it', run: () => showWhoHolds(wanted) },
+        { label: 'Settings', run: () => openSettings() },
+      ],
+      open: () => showWhoHolds(wanted),
+    })
   }
   updateTray()
   publishCard(wanted, ok)
@@ -156,8 +159,8 @@ function setTrayMenu() {
       { label: 'Open themes folder', click: () => void open(themes.dir) },
       { label: 'Developer tools', click: () => launcherWindow.toggleDevTools() },
       pending
-        ? { label: 'Restart and install ' + pending, click: () => updater.install() }
-        : { label: 'Check for updates…', click: () => void checkUpdatesFromTray() },
+        ? { label: 'Install version ' + pending, click: () => updater.install() }
+        : { label: 'Check for updates…', click: () => checkUpdatesFromTray() },
       { type: 'separator' },
       { label: 'Lume website', click: () => void open('https://protagonistlabs.app/lume/?utm_source=lume&utm_medium=app&utm_campaign=tray', true) },
       { label: 'Send feedback (feedback@protagonistlabs.app)', click: () => void open('mailto:feedback@protagonistlabs.app?subject=Lume%20feedback', true) },
@@ -169,46 +172,12 @@ function setTrayMenu() {
 }
 
 /**
- * A downloaded update used to wait in silence for a clean quit, which a tray
- * app can go months without: the download sat there while the launcher went
- * on being an old version. One nudge per version, and the tray keeps the
- * offer around for anyone who misses it.
+ * Nothing floats for an update: it is said by the bar in Settings, the line under the results and the
+ * tray entry. A check asked for from the tray answers in Settings, where its progress shows.
  */
-let offeredUpdate = ''
-function offerUpdate(version: string | undefined) {
-  if (!version || offeredUpdate === version) return
-  offeredUpdate = version
-  setTrayMenu()
-  if (!Notification.isSupported()) return
-  const note = new Notification({
-    title: 'Lume ' + version + ' is ready',
-    body: 'Click to restart and install it. Windows asks for permission first.',
-  })
-  note.on('click', () => updater.install())
-  note.show()
-}
-
-/** Checks on demand and reports the outcome, since the tray has no UI of its own. */
-async function checkUpdatesFromTray() {
-  const status = await updater.check()
-  if (!Notification.isSupported()) {
-    openSettings()
-    return
-  }
-  if (status.state === 'available') {
-    new Notification({
-      title: 'Lume ' + status.version + ' is available',
-      body: status.downloadUrl ? 'Open the download page from Settings.' : 'Downloading it now.',
-    }).show()
-  } else if (status.state === 'ready') {
-    new Notification({ title: 'Lume ' + status.version + ' is ready', body: 'Restart to finish.' }).show()
-  } else if (status.state === 'current') {
-    new Notification({ title: 'Lume is up to date', body: 'You are on ' + app.getVersion() + '.' }).show()
-  } else if (status.state === 'error') {
-    new Notification({ title: 'Update check failed', body: 'No connection, or GitHub is busy. Try again later.' }).show()
-  } else {
-    openSettings()
-  }
+function checkUpdatesFromTray() {
+  openSettings('startup')
+  void updater.check(true)
 }
 
 /** getAccentColor() returns RRGGBBAA; the CSS custom property only wants the colour. */
@@ -334,8 +303,12 @@ function registerIpc() {
   ipcMain.handle('settings:isStore', () => !!process.windowsStore)
 
   ipcMain.handle('settings:updateStatus', () => updater.current)
-  ipcMain.handle('settings:checkForUpdates', () => updater.check())
+  ipcMain.handle('settings:checkForUpdates', () => updater.check(true))
   ipcMain.handle('settings:installUpdate', () => updater.install())
+  ipcMain.handle('settings:laterUpdate', () => updater.later())
+  ipcMain.handle('update:get', () => updater.current)
+  ipcMain.handle('update:install', () => updater.install())
+  ipcMain.handle('update:later', () => updater.later())
   ipcMain.handle('settings:openDownloadPage', () => updater.openDownloadPage())
 }
 
@@ -369,9 +342,16 @@ function wireEvents() {
     if (settings.get().ui.useWindowsAccent) launcherWindow.send('config:changed', bootstrap())
   })
 
-  updater.on('status', (status) => {
+  let waiting = ''
+  updater.on('status', (status: UpdateStatus) => {
     notifySettings('settings:updateStatus', status)
-    if (status.state === 'ready') offerUpdate(status.version)
+    launcherWindow.send('update:status', status)
+    const now = status.state === 'ready' ? status.version : ''
+    // The tray's entry follows the waiting version.
+    if (now !== waiting) {
+      waiting = now
+      setTrayMenu()
+    }
   })
 }
 

@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron'
-import type { Bootstrap, Config, QueryResponse, ScreenArea, ScreenPoint, ThemeInfo } from '../shared/types.js'
+import type { Bootstrap, Config, QueryResponse, ScreenArea, ScreenPoint, ThemeInfo, UpdateStatus } from '../shared/types.js'
 
 /**
  * The renderer gets a narrow, explicit surface - no node, no ipcRenderer.
@@ -14,6 +14,11 @@ const api = {
   updateConfig: (patch: Partial<Config>): Promise<Config> => ipcRenderer.invoke('config:update', patch),
   hide: () => ipcRenderer.send('window:hide'),
   reportHeight: (height: number) => ipcRenderer.send('window:height', height),
+
+  updateStatus: (): Promise<UpdateStatus> => ipcRenderer.invoke('update:get'),
+  installUpdate: (): Promise<boolean> => ipcRenderer.invoke('update:install'),
+  laterUpdate: (): Promise<void> => ipcRenderer.invoke('update:later'),
+  onUpdate: (cb: (s: UpdateStatus) => void) => ipcRenderer.on('update:status', (_e, s: UpdateStatus) => cb(s)),
 
   onShown: (cb: (area: ScreenArea) => void) =>
     ipcRenderer.on('window:shown', (_e, area: ScreenArea) => cb(area)),

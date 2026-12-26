@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; img-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self';"
+    />
+    <title>Lume</title>
+    <!-- The settings window's colours and buttons. -->
+    <link rel="stylesheet" href="../settings/settings.css" />
+    <style>
+      html,
+      body {
+        height: auto;
+        overflow: hidden;
+        background: var(--bg-panel);
+        user-select: none;
+      }
+      #card {
+        border: 1px solid var(--field-border);
+        padding: 14px 16px;
+      }
+      header {
+        display: flex;
+        align-items: flex-start;
+        gap: 10px;
+        /* The title is where it is dragged. */
+        -webkit-app-region: drag;
+      }
+      #close {
+        -webkit-app-region: no-drag;
+      }
+      header img {
+        width: 20px;
+        height: 20px;
+      }
+      h1 {
+        flex: 1;
+        font-size: 14px;
+        font-weight: 650;
+        line-height: 20px;
+      }
+      #close {
+        border: 0;
+        border-radius: 6px;
+        width: 24px;
+        height: 24px;
+        margin: -2px -6px 0 0;
+        background: none;
+        color: var(--text-dim);
+        cursor: pointer;
+      }
+      #close:hover {
+        background: var(--row-hover);
+        color: var(--text);
+      }
+      p {
+        margin-top: 8px;
+        color: var(--text-dim);
+        font-size: 13px;
+        line-height: 1.45;
+        white-space: pre-line;
+        overflow-wrap: anywhere;
+      }
+      footer {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        gap: 8px;
+        margin-top: 12px;
+      }
+    </style>
+  </head>
+  <body>
+    <!-- role="alert": a screen reader says it although the window never takes the focus. -->
+    <div id="card" role="alert">
+      <header>
+        <img src="../assets/icon.png" alt="" />
+        <h1 id="title"></h1>
+        <button id="close" aria-label="Dismiss">✕</button>
+      </header>
+      <p id="body"></p>
+      <footer id="buttons"></footer>
+    </div>
+    <script src="notice.js"></script>
+  </body>
+</html>

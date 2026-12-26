@@ -12,6 +12,14 @@ export interface ChangelogEntry {
 // a new x.y.0 also gets a title for its What's new banner.
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.5.11',
+    date: '2026-12-26',
+    changes: [
+      'Lume has its own notices now, in its own colours, in place of the Windows ones. They wait while a game or a presentation fills the screen, never take the keyboard from you, and you can drag them by their title.',
+      'Updates no longer pop up over your work. A downloaded one waits in a small line under the results and at the bottom of the Settings sidebar, with **Install and restart** or **Later**, and **Install version** stays in the tray menu until you use it.',
+    ],
+  },
+  {
     version: '0.5.10',
     date: '2026-12-25',
     changes: [

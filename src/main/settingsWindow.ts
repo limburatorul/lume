@@ -22,8 +22,10 @@ function overlay() {
   }
 }
 
-export function openSettings() {
+/** `section` is the page to open on, by its id in the settings page. */
+export function openSettings(section = '') {
   if (win && !win.isDestroyed()) {
+    if (section) void win.webContents.executeJavaScript(`location.hash = ${JSON.stringify(section)}`)
     if (win.isMinimized()) win.restore()
     win.show()
     win.focus()
@@ -64,7 +66,7 @@ export function openSettings() {
   })
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
 
-  void win.loadFile(PAGE)
+  void win.loadFile(PAGE, section ? { hash: section } : undefined)
   return win
 }
 

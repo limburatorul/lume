@@ -181,7 +181,10 @@ export interface Bootstrap {
 }
 
 /** Where the updater currently stands, as shown in the settings window. */
-export type UpdateStatus =
+export type UpdateStatus = {
+  /** Why the last install attempt did not happen; said in the update bar. */
+  problem?: string
+} & (
   | { state: 'idle' }
   | { state: 'checking' }
   | {
@@ -193,10 +196,12 @@ export type UpdateStatus =
       reason?: string
     }
   | { state: 'downloading'; percent: number }
-  | { state: 'ready'; version: string }
+  /** Downloaded and verified. `later` folds the bar into one line, for this session. */
+  | { state: 'ready'; version: string; note: string; later: boolean }
   | { state: 'current'; checkedAt: number }
   | { state: 'error'; message: string }
   | { state: 'unsupported'; reason: string }
+)
 
 /** One line of About → Works with: a sister app and what it adds to Lume. */
 export interface WorksWithLine {

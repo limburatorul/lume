@@ -306,7 +306,7 @@ builds has something to hand over to:
 
 | Build | Behaviour |
 | --- | --- |
-| Installer | Downloads the new version in the background, verifies its SHA512 against `latest.yml`, and installs it when you choose **Restart and install** (Windows asks for administrator rights: Lume installs for every user in `Program Files\ProtagonistLabs\Lume`). |
+| Installer | Downloads the new version in the background, verifies its SHA512 against `latest.yml`, and installs it when you choose **Install and restart** (Windows asks for administrator rights: Lume installs for every user in `Program Files\ProtagonistLabs\Lume`). |
 | Portable | Tells you a newer version exists and links to its release page. A single executable has no installer to invoke, so replacing it stays your call. |
 
 Running from source behaves like the portable build: it reports what is
